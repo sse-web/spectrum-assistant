@@ -9,7 +9,7 @@ export type Settings = {
   persona: 'friendly' | 'professional' | 'witty';
   qwenThreads: number;
   voiceThreads: number;
-  interrupt: boolean;
+  theme: 'system' | 'light' | 'dark'; interrupt: boolean;
   pastChats: boolean;
   webLookups: boolean;
   callNotes: boolean;
@@ -21,7 +21,7 @@ export const DEFAULTS: Settings = {
   speed: 1.05,
   length: 'short',
   persona: 'friendly',
-  qwenThreads: 3,
+  theme: 'system', qwenThreads: 3,
   voiceThreads: 3,
   interrupt: true,
   pastChats: true,

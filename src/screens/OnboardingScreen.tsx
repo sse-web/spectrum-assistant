@@ -1,7 +1,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {AppState, SafeAreaView, ScrollView, StatusBar, Text, View} from 'react-native';
 import {LinearGradient} from 'expo-linear-gradient';
-import {Button, Card, s} from '../components/ui';
+import {Button, Card, useUI} from '../components/ui';
 import {allStatus, PERMS, PermId, requestPerm} from '../services/permissions';
 
 const INTRO = [
@@ -11,6 +11,7 @@ const INTRO = [
 ];
 
 export default function OnboardingScreen({onDone, permissionsOnly}: {onDone: () => void; permissionsOnly?: boolean}) {
+  const {s, t} = useUI();
   const [page, setPage] = useState(permissionsOnly ? INTRO.length : 0);
   const [granted, setGranted] = useState<Record<string, boolean>>({});
   const refresh = useCallback(() => {allStatus().then(setGranted);}, []);
@@ -23,13 +24,13 @@ export default function OnboardingScreen({onDone, permissionsOnly}: {onDone: () 
   const intro = INTRO[page];
   const micOk = !!granted.mic;
   return (
-    <LinearGradient colors={['#0b1026', '#04060f']} style={{flex: 1}}>
-      <StatusBar barStyle="light-content" backgroundColor="#0b1026" />
+    <LinearGradient colors={[t.bgTop, t.bg, t.bg]} locations={[0, 0.5, 1]} style={{flex: 1}}>
+      <StatusBar barStyle={t.dark ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
       <SafeAreaView style={{flex: 1, paddingHorizontal: 22, paddingTop: 48}}>
         {intro ? (
           <View style={{flex: 1, justifyContent: 'center'}}>
-            <Text style={{color: '#67e8f9', letterSpacing: 6, fontWeight: 'bold', marginBottom: 20}}>SPECTRUM</Text>
-            <Text style={{color: '#f8fafc', fontSize: 30, marginBottom: 14}}>{intro.title}</Text>
+            <Text style={{color: t.accent, letterSpacing: 6, fontWeight: 'bold', marginBottom: 20}}>SPECTRUM</Text>
+            <Text style={{color: t.text, fontSize: 30, marginBottom: 14}}>{intro.title}</Text>
             <Text style={[s.text, {lineHeight: 24}]}>{intro.body}</Text>
             <View style={{marginTop: 40}}><Button label="Continue" onPress={() => setPage(page + 1)} /></View>
           </View>
@@ -45,7 +46,7 @@ export default function OnboardingScreen({onDone, permissionsOnly}: {onDone: () 
                   <Text style={s.text}>{p.why}</Text>
                   <Text style={[s.small, {marginVertical: 6}]}>{`Unlocks: ${p.unlocks}`}</Text>
                   {granted[p.id]
-                    ? <Text style={{color: '#34d399', fontWeight: 'bold'}}>✓ Allowed</Text>
+                    ? <Text style={{color: t.good, fontWeight: 'bold'}}>✓ Allowed</Text>
                     : <Button label={p.id === 'access' ? 'Open settings to allow' : 'Allow'}
                         onPress={async () => {await requestPerm(p.id as PermId); refresh();}} />}
                 </Card>

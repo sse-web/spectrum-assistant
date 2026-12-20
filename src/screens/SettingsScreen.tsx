@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {Alert, ScrollView, Text, TextInput} from 'react-native';
-import {Button, Card, Segment, s} from '../components/ui';
+import {Button, Card, Segment, useUI} from '../components/ui';
 import {LANGS} from '../languages';
 import {loadPacks} from '../services/packs';
 import type {useAssistant} from '../useAssistant';
@@ -8,6 +8,7 @@ import type {useAssistant} from '../useAssistant';
 export default function SettingsScreen({a, refresh, onStore, onSetup}: {
   a: ReturnType<typeof useAssistant>; refresh?: string; onStore?: () => void; onSetup?: () => void;
 }) {
+  const {s} = useUI();
   const st = a.settings;
   const [installed, setInstalled] = useState<string[]>([]);
   useEffect(() => {loadPacks().then(p => setInstalled(p.langs));}, [refresh]);
@@ -24,6 +25,11 @@ export default function SettingsScreen({a, refresh, onStore, onSetup}: {
         'Your name',
         'What Spectrum calls you.',
         <TextInput style={s.input} value={a.name} onChangeText={a.setName} />,
+      )}
+      {row(
+        'Appearance',
+        'Light, dark, or follow your phone.',
+        <Segment value={st.theme} onChange={v => a.update({theme: v})} options={[['System', 'system'], ['Light', 'light'], ['Dark', 'dark']]} />,
       )}
       {row(
         'Language',

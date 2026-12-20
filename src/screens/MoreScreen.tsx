@@ -1,31 +1,38 @@
 import React from 'react';
 import {Pressable, ScrollView, Text, View} from 'react-native';
-import {s} from '../components/ui';
+import {Tag, useUI} from '../components/ui';
 
 export type MorePage = 'Store' | 'Settings' | 'Help';
 
 export default function MoreScreen({open, onSetup, locked}: {open: (p: MorePage) => void; onSetup: () => void; locked: number}) {
-  const rows: {title: string; sub: string; press: () => void; badge?: string}[] = [
-    {title: 'Language store', sub: 'Download languages, speech models and voices', press: () => open('Store')},
-    {title: 'Settings', sub: 'Name, voice, personality, speed and privacy', press: () => open('Settings')},
-    {title: 'Permissions and setup', sub: 'Choose what Spectrum is allowed to use', press: onSetup,
-      badge: locked ? `${locked} locked` : undefined},
-    {title: 'What can I say?', sub: 'Example commands to try', press: () => open('Help')},
+  const {s, t} = useUI();
+  const rows: {glyph: string; title: string; sub: string; press: () => void; badge?: string}[] = [
+    {glyph: '↓', title: 'Language store', sub: 'Download languages, speech models and voices', press: () => open('Store')},
+    {glyph: '≡', title: 'Settings', sub: 'Appearance, voice, personality, speed and privacy', press: () => open('Settings')},
+    {glyph: '✓', title: 'Permissions and setup', sub: 'Choose what Spectrum may use', press: onSetup, badge: locked ? `${locked} locked` : undefined},
+    {glyph: '?', title: 'What can I say?', sub: 'Example commands to try', press: () => open('Help')},
   ];
   return (
-    <ScrollView>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{paddingBottom: 110}}>
       <Text style={s.title}>More</Text>
       {rows.map(r => (
-        <Pressable key={r.title} style={[s.card, {flexDirection: 'row', alignItems: 'center'}]} onPress={r.press}>
+        <Pressable key={r.title} style={[s.card, {flexDirection: 'row', alignItems: 'center', gap: 14}]} onPress={r.press}>
+          <View style={{width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: t.accentSoft}}>
+            <Text style={{color: t.accent, fontSize: 20, fontWeight: '600'}}>{r.glyph}</Text>
+          </View>
           <View style={{flex: 1}}>
-            <Text style={s.text}>{r.title}</Text>
+            <Text style={{color: t.text, fontSize: 16, fontWeight: '500'}}>{r.title}</Text>
             <Text style={s.small}>{r.sub}</Text>
           </View>
-          {!!r.badge && <Text style={{color: '#fcd34d', fontSize: 12, marginRight: 10}}>{r.badge}</Text>}
-          <Text style={{color: '#64748b', fontSize: 22}}>›</Text>
+          {!!r.badge && <Tag label={r.badge} color={t.warm} bg={t.dark ? 'rgba(251,191,36,0.15)' : 'rgba(180,83,9,0.1)'} />}
+          <Text style={{color: t.dim, fontSize: 22}}>›</Text>
         </Pressable>
       ))}
-      <Text style={[s.small, {textAlign: 'center', marginVertical: 16}]}>Spectrum 1.0 · everything runs on this phone</Text>
+      <View style={[s.card, {marginTop: 8}]}>
+        <Text style={[s.small, {letterSpacing: 1}]}>RUNNING ON THIS PHONE</Text>
+        <Text style={{color: t.textSoft, fontSize: 14, marginTop: 6}}>Qwen brain · Kokoro voice · Whisper ears</Text>
+        <Text style={s.small}>No accounts. No API keys.</Text>
+      </View>
     </ScrollView>
   );
 }
