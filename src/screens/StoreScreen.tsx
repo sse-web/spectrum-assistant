@@ -1,11 +1,12 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ScrollView, Text, View} from 'react-native';
-import {Button, Card, Segment, s} from '../components/ui';
+import {Button, Card, Segment, useUI} from '../components/ui';
 import {LANGS} from '../languages';
 import {fmtSize, installedBytes, installLanguage, loadPacks, Packs, remoteSize, removeLanguage, WHISPER, WhisperSize} from '../services/packs';
 import type {useAssistant} from '../useAssistant';
 
 export default function StoreScreen({a, refresh}: {a: ReturnType<typeof useAssistant>; refresh: string}) {
+  const {s, t} = useUI();
   const [packs, setPacks] = useState<Packs>({langs: [], size: null});
   const [size, setSize] = useState<WhisperSize>('base');
   const [sizes, setSizes] = useState<Record<string, number>>({tiny: WHISPER.tiny.approx, base: WHISPER.base.approx});
@@ -56,7 +57,7 @@ export default function StoreScreen({a, refresh}: {a: ReturnType<typeof useAssis
       <Card title="English">
         <Text style={s.text}>Built in · speech, voice and brain on this phone</Text>
         {a.settings.lang !== 'en' && <Button label="Use English" onPress={() => a.update({lang: 'en'})} />}
-        {a.settings.lang === 'en' && <Text style={{color: '#34d399', marginTop: 4}}>✓ In use</Text>}
+        {a.settings.lang === 'en' && <Text style={{color: t.good, marginTop: 4}}>✓ In use</Text>}
       </Card>
 
       {Object.entries(LANGS).filter(([c]) => c !== 'en').map(([code, L]) => {
@@ -68,8 +69,8 @@ export default function StoreScreen({a, refresh}: {a: ReturnType<typeof useAssis
             <Text style={s.text}>{has ? 'Installed' : cost}</Text>
             {here && (
               <View style={{marginVertical: 8}}>
-                <View style={{height: 6, borderRadius: 3, backgroundColor: '#ffffff1a', overflow: 'hidden'}}>
-                  <View style={{height: '100%', width: `${Math.max(3, busy!.pct)}%`, backgroundColor: '#22d3ee'}} />
+                <View style={{height: 6, borderRadius: 3, backgroundColor: t.track, overflow: 'hidden'}}>
+                  <View style={{height: '100%', width: `${Math.max(3, busy!.pct)}%`, backgroundColor: t.accent}} />
                 </View>
                 <Text style={s.small}>{`${busy!.pct}%`}</Text>
                 <Button label="Cancel" onPress={() => job.current?.cancel()} />
@@ -79,7 +80,7 @@ export default function StoreScreen({a, refresh}: {a: ReturnType<typeof useAssis
             {!here && has && (
               <>
                 {a.settings.lang === code
-                  ? <Text style={{color: '#34d399', marginTop: 4}}>✓ In use</Text>
+                  ? <Text style={{color: t.good, marginTop: 4}}>✓ In use</Text>
                   : <Button label={`Use ${L.name}`} onPress={() => a.update({lang: code})} />}
                 <Button danger label="Delete" onPress={() => remove(code)} />
               </>
@@ -87,7 +88,7 @@ export default function StoreScreen({a, refresh}: {a: ReturnType<typeof useAssis
           </Card>
         );
       })}
-      {!!error && <Text style={{color: '#fca5a5', marginVertical: 8}}>{error}</Text>}
+      {!!error && <Text style={{color: t.danger, marginVertical: 8}}>{error}</Text>}
       <Text style={[s.small, {marginVertical: 14, textAlign: 'center'}]}>
         {`Storage used by downloads: ${fmtSize(used)}. Voices other than English are experimental, and Qwen answers best in English.`}
       </Text>

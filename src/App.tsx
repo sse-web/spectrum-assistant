@@ -1,102 +1,47 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {AppState, BackHandler, Platform, Pressable, SafeAreaView, StatusBar, StyleSheet, Text, View} from 'react-native';
+import {AppState, BackHandler, Keyboard, Platform, Pressable, SafeAreaView, StatusBar, StyleSheet, Text, View, useColorScheme} from 'react-native';
 import {LinearGradient} from 'expo-linear-gradient';
 import RNFS from 'react-native-fs';
-import {Chip} from './components/ui';
-import OnboardingScreen from './screens/OnboardingScreen';
-import HelpScreen from './screens/HelpScreen';
-import MoreScreen, {MorePage} from './screens/MoreScreen';
-import StoreScreen from './screens/StoreScreen';
-import {allStatus, PERMS} from './services/permissions';
+import {LABEL, Tab, TabIcon, TABS} from './components/TabIcon';
+import {useUI} from './components/ui';
 import ChatScreen from './screens/ChatScreen';
 import ClientsScreen from './screens/ClientsScreen';
+import HelpScreen from './screens/HelpScreen';
 import HomeScreen from './screens/HomeScreen';
+import MoreScreen, {MorePage} from './screens/MoreScreen';
+import OnboardingScreen from './screens/OnboardingScreen';
 import SettingsScreen from './screens/SettingsScreen';
+import StoreScreen from './screens/StoreScreen';
 import TasksScreen from './screens/TasksScreen';
+import {allStatus, PERMS} from './services/permissions';
+import {DARK, LIGHT, ThemeProvider} from './theme';
 import {useAssistant} from './useAssistant';
 
-const TABS = ['Home', 'Chat', 'Tasks', 'Clients', 'More'] as const;
 const FLAG = `${RNFS.DocumentDirectoryPath}/onboarded.txt`;
-type Tab = (typeof TABS)[number];
-
-function TabIcon({tab, color}: {tab: Tab; color: string}) {
-  if (tab === 'Home') {
-    return (
-      <View style={ic.box}>
-        <View style={{width: 16, height: 16, borderRadius: 8, borderWidth: 1.8, borderColor: color, alignItems: 'center', justifyContent: 'center'}}>
-          <View style={{width: 6, height: 6, borderRadius: 3, backgroundColor: color}} />
-        </View>
-      </View>
-    );
-  }
-  if (tab === 'Chat') {
-    return (
-      <View style={ic.box}>
-        <View style={{width: 17, height: 13, borderRadius: 4, borderWidth: 1.8, borderColor: color, justifyContent: 'center', alignItems: 'center', gap: 2}}>
-          <View style={{width: 8, height: 1.6, backgroundColor: color, borderRadius: 1}} />
-          <View style={{width: 5, height: 1.6, backgroundColor: color, borderRadius: 1}} />
-        </View>
-      </View>
-    );
-  }
-  if (tab === 'Tasks') {
-    return (
-      <View style={ic.box}>
-        <View style={{width: 16, height: 16, borderRadius: 4, borderWidth: 1.8, borderColor: color, justifyContent: 'center', paddingHorizontal: 3, gap: 2.5}}>
-          <View style={{width: 7, height: 1.6, backgroundColor: color, borderRadius: 1}} />
-          <View style={{width: 5, height: 1.6, backgroundColor: color, borderRadius: 1}} />
-        </View>
-      </View>
-    );
-  }
-  if (tab === 'Clients') {
-    return (
-      <View style={ic.box}>
-        <View style={{flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 15}}>
-          <View style={{width: 4, height: 8, borderRadius: 1, backgroundColor: color}} />
-          <View style={{width: 4, height: 14, borderRadius: 1, backgroundColor: color}} />
-          <View style={{width: 4, height: 10, borderRadius: 1, backgroundColor: color}} />
-        </View>
-      </View>
-    );
-  }
-  if (tab === 'More') {
-    return (
-      <View style={ic.box}>
-        <View style={{flexDirection: 'row', gap: 3}}>
-          {[0, 1, 2].map(k => <View key={k} style={{width: 4.5, height: 4.5, borderRadius: 2.25, backgroundColor: color}} />)}
-        </View>
-      </View>
-    );
-  }
-  return (
-    <View style={ic.box}>
-      <View style={{gap: 3, width: 16}}>
-        <View style={{flexDirection: 'row', alignItems: 'center'}}>
-          <View style={{flex: 1, height: 1.8, backgroundColor: color}} />
-          <View style={{width: 5, height: 5, borderRadius: 2.5, backgroundColor: color, marginHorizontal: 1}} />
-          <View style={{width: 3, height: 1.8, backgroundColor: color}} />
-        </View>
-        <View style={{flexDirection: 'row', alignItems: 'center'}}>
-          <View style={{width: 3, height: 1.8, backgroundColor: color}} />
-          <View style={{width: 5, height: 5, borderRadius: 2.5, backgroundColor: color, marginHorizontal: 1}} />
-          <View style={{flex: 1, height: 1.8, backgroundColor: color}} />
-        </View>
-      </View>
-    </View>
-  );
-}
+const PAGE_TITLE = {Store: 'Language store', Settings: 'Settings', Help: 'What can I say?'};
 
 export default function App() {
   const a = useAssistant();
+  const scheme = useColorScheme();
+  const mode = a.settings.theme === 'system' ? (scheme === 'light' ? 'light' : 'dark') : a.settings.theme;
+  return (
+    <ThemeProvider palette={mode === 'light' ? LIGHT : DARK}>
+      <Shell a={a} />
+    </ThemeProvider>
+  );
+}
+
+function Shell({a}: {a: ReturnType<typeof useAssistant>}) {
+  const {t, s} = useUI();
   const [tab, setTab] = useState<Tab>('Home');
-  const refresh = `${tab}:${a.turns.length}`;
   const [ready, setReady] = useState<boolean | null>(null);
   const [setup, setSetup] = useState(false);
   const [page, setPage] = useState<MorePage | null>(null);
-  const openPage = (p: MorePage) => {setTab('More'); setPage(p);};
-  const PAGE_TITLE = {Store: 'Language store', Settings: 'Settings', Help: 'What can I say?'};
   const [missing, setMissing] = useState<string[]>([]);
+  const [kb, setKb] = useState(false);
+  const refresh = `${tab}:${a.turns.length}`;
+  const openPage = (p: MorePage) => {setTab('More'); setPage(p);};
+
   useEffect(() => {RNFS.exists(FLAG).then(setReady);}, []);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -105,6 +50,11 @@ export default function App() {
     });
     return () => sub.remove();
   }, [tab, page]);
+  useEffect(() => {
+    const on = Keyboard.addListener('keyboardDidShow', () => setKb(true));
+    const off = Keyboard.addListener('keyboardDidHide', () => setKb(false));
+    return () => {on.remove(); off.remove();};
+  }, []);
   const check = useCallback(() => {
     allStatus().then(st => setMissing(PERMS.filter(p => !st[p.id]).map(p => p.title)));
   }, []);
@@ -129,129 +79,73 @@ export default function App() {
     );
   }
 
+  const hide = (on: boolean) => (on ? {display: 'none' as const} : null);
   return (
-    <LinearGradient colors={['#0b1026', '#04060f']} style={s.page}>
-      <StatusBar barStyle="light-content" backgroundColor="#0b1026" />
-      <SafeAreaView style={s.safe}>
-        <View style={s.row}>
-          <Text style={s.logo}>SPECTRUM</Text>
-          <Chip label={a.wake ? '● Wake on' : '○ Wake off'} on={a.wake} onPress={a.toggleWake} />
-        </View>
-
+    <LinearGradient colors={[t.bgTop, t.bg, t.bg]} locations={[0, 0.5, 1]} style={{flex: 1}}>
+      <StatusBar barStyle={t.dark ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
+      <SafeAreaView style={x.safe}>
         {missing.length > 0 && (
-          <Pressable style={s.lock} onPress={() => setSetup(true)}>
-            <Text style={s.lockText}>{`Locked until allowed: ${missing.join(', ')}. Tap to set up.`}</Text>
+          <Pressable style={[x.banner, {backgroundColor: t.dark ? 'rgba(245,158,11,0.14)' : 'rgba(180,83,9,0.08)', borderColor: t.warm}]} onPress={() => setSetup(true)}>
+            <Text style={{color: t.warm, fontSize: 12}}>{`Locked until allowed: ${missing.join(', ')}. Tap to set up.`}</Text>
           </Pressable>
         )}
-
         {a.download && (
-          <View style={s.dlCard}>
-            <View style={s.dlRow}>
-              <Text style={s.dlText}>{a.download.label}</Text>
-              <Text style={s.dlPct}>{`${a.download.progress}%`}</Text>
+          <View style={[s.card, {paddingVertical: 8, marginBottom: 8}]}>
+            <View style={{flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6}}>
+              <Text style={{color: t.textSoft, fontSize: 12, fontWeight: '600'}}>{a.download.label}</Text>
+              <Text style={{color: t.accent, fontSize: 12, fontWeight: '700'}}>{`${a.download.progress}%`}</Text>
             </View>
-            <View style={s.dlTrack}>
-              <View style={[s.dlFill, {width: `${Math.max(4, Math.min(100, a.download.progress))}%`}]} />
+            <View style={{height: 5, borderRadius: 3, backgroundColor: t.track, overflow: 'hidden'}}>
+              <View style={{height: '100%', borderRadius: 3, backgroundColor: t.accent, width: `${Math.max(4, Math.min(100, a.download.progress))}%`}} />
             </View>
           </View>
         )}
 
-        <View style={s.body}>
-          <View style={[s.screen, tab !== 'Home' && s.hidden]}>
-            <HomeScreen a={a} go={t => setTab(t as Tab)} />
-          </View>
-          <View style={[s.screen, tab !== 'Chat' && s.hidden]}>
-            <ChatScreen a={a} />
-          </View>
-          <View style={[s.screen, tab !== 'Tasks' && s.hidden]}>
-            <TasksScreen refresh={refresh} />
-          </View>
-          <View style={[s.screen, tab !== 'Clients' && s.hidden]}>
-            <ClientsScreen a={a} go={t => setTab(t as Tab)} refresh={refresh} />
-          </View>
-          <View style={[s.screen, tab !== 'More' && s.hidden]}>
+        <View style={{flex: 1}}>
+          <View style={[x.fill, hide(tab !== 'Home')]}><HomeScreen a={a} go={v => setTab(v as Tab)} /></View>
+          <View style={[x.fill, hide(tab !== 'Chat')]}><ChatScreen a={a} /></View>
+          <View style={[x.fill, hide(tab !== 'Tasks')]}><TasksScreen refresh={refresh} /></View>
+          <View style={[x.fill, hide(tab !== 'Clients')]}><ClientsScreen a={a} go={v => setTab(v as Tab)} refresh={refresh} /></View>
+          <View style={[x.fill, hide(tab !== 'More')]}>
             {page && (
-              <Pressable style={s.back} onPress={() => setPage(null)}>
-                <Text style={s.backText}>{`‹  More  ·  ${PAGE_TITLE[page]}`}</Text>
+              <Pressable style={{paddingVertical: 8}} onPress={() => setPage(null)}>
+                <Text style={{color: t.accent, fontSize: 14, fontWeight: '600'}}>{`‹  More  ·  ${PAGE_TITLE[page]}`}</Text>
               </Pressable>
             )}
-            <View style={[s.screen, page !== null && s.hidden]}>
-              <MoreScreen open={setPage} onSetup={() => setSetup(true)} locked={missing.length} />
-            </View>
-            <View style={[s.screen, page !== 'Store' && s.hidden]}>
-              <StoreScreen a={a} refresh={refresh} />
-            </View>
-            <View style={[s.screen, page !== 'Settings' && s.hidden]}>
+            <View style={[x.fill, hide(page !== null)]}><MoreScreen open={setPage} onSetup={() => setSetup(true)} locked={missing.length} /></View>
+            <View style={[x.fill, hide(page !== 'Store')]}><StoreScreen a={a} refresh={refresh} /></View>
+            <View style={[x.fill, hide(page !== 'Settings')]}>
               <SettingsScreen a={a} refresh={refresh} onStore={() => openPage('Store')} onSetup={() => setSetup(true)} />
             </View>
-            <View style={[s.screen, page !== 'Help' && s.hidden]}>
-              <HelpScreen />
-            </View>
+            <View style={[x.fill, hide(page !== 'Help')]}><HelpScreen /></View>
           </View>
         </View>
 
-        <View style={s.tabs}>
-          {TABS.map(t => {
-            const active = tab === t;
-            const color = active ? '#67e8f9' : '#64748b';
-            return (
-              <Pressable key={t} style={s.tabBtn} onPress={() => setTab(t)}>
-                <View style={[s.indicator, active && s.indicatorActive]} />
-                <TabIcon tab={t} color={color} />
-                <Text style={[s.tab, active && s.active]}>{t}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        {!kb && (
+          <View style={[x.nav, {backgroundColor: t.navBg, borderColor: t.border}]}>
+            {TABS.map(name => {
+              const active = tab === name;
+              return (
+                <Pressable key={name} style={x.navBtn} onPress={() => setTab(name)} accessibilityLabel={LABEL[name]}>
+                  <TabIcon tab={name} color={active ? t.accent : t.dim} />
+                  <Text style={{color: active ? t.accent : t.dim, fontSize: 11, fontWeight: active ? '700' : '500'}}>{LABEL[name]}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
       </SafeAreaView>
     </LinearGradient>
   );
 }
 
-const ic = StyleSheet.create({
-  box: {height: 20, width: 20, alignItems: 'center', justifyContent: 'center', marginBottom: 3},
-});
-
-const s = StyleSheet.create({
-  page: {flex: 1},
-  safe: {
-    flex: 1,
-    paddingHorizontal: 18,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight ?? 24) + 8 : 8,
+const x = StyleSheet.create({
+  safe: {flex: 1, paddingHorizontal: 18, paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight ?? 24) + 6 : 8},
+  fill: {flex: 1},
+  banner: {borderWidth: 1, borderRadius: 12, padding: 8, marginBottom: 8},
+  nav: {
+    position: 'absolute', left: 14, right: 14, bottom: 14, height: 68, borderRadius: 34, borderWidth: 1,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', elevation: 8,
   },
-  row: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10},
-  logo: {color: '#67e8f9', letterSpacing: 6, fontWeight: 'bold', fontSize: 15},
-  dlCard: {
-    backgroundColor: '#ffffff0d',
-    borderColor: '#67e8f944',
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginBottom: 10,
-  },
-  dlRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6},
-  dlText: {color: '#e2e8f0', fontSize: 12, fontWeight: '600'},
-  dlPct: {color: '#67e8f9', fontSize: 12, fontWeight: 'bold'},
-  dlTrack: {height: 5, borderRadius: 3, backgroundColor: '#ffffff1a', overflow: 'hidden'},
-  dlFill: {height: '100%', backgroundColor: '#22d3ee', borderRadius: 3},
-  lock: {backgroundColor: '#f59e0b22', borderColor: '#f59e0b66', borderWidth: 1, borderRadius: 12, padding: 8, marginBottom: 10},
-  lockText: {color: '#fcd34d', fontSize: 12},
-  back: {paddingVertical: 8, marginBottom: 4},
-  backText: {color: '#67e8f9', fontSize: 14, fontWeight: '600'},
-  body: {flex: 1},
-  screen: {flex: 1},
-  hidden: {display: 'none'},
-  tabs: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
-    borderTopColor: '#ffffff14',
-    paddingTop: 4,
-    paddingBottom: 12,
-  },
-  tabBtn: {flex: 1, alignItems: 'center', paddingVertical: 4},
-  indicator: {width: 24, height: 3, borderRadius: 2, marginBottom: 5, backgroundColor: 'transparent'},
-  indicatorActive: {backgroundColor: '#67e8f9'},
-  tab: {color: '#64748b', textAlign: 'center', fontWeight: '600', fontSize: 11},
-  active: {color: '#67e8f9', fontWeight: 'bold'},
+  navBtn: {alignItems: 'center', justifyContent: 'center', width: 64, height: 60},
 });

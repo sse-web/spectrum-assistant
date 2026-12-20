@@ -1,6 +1,6 @@
 import {NativeModules, PermissionsAndroid, Platform} from 'react-native';
 
-export type PermId = 'mic' | 'notify' | 'calendar' | 'phone' | 'access';
+export type PermId = 'mic' | 'notify' | 'calendar' | 'phone' | 'contacts' | 'access';
 export type PermItem = {id: PermId; title: string; why: string; unlocks: string; required?: boolean};
 
 export const PERMS: PermItem[] = [
@@ -16,6 +16,9 @@ export const PERMS: PermItem[] = [
   {id: 'phone', title: 'Phone and call recordings',
     why: 'To notice calls, answer them by voice and find call recordings.',
     unlocks: 'Call commands and call notes'},
+  {id: 'contacts', title: 'Contacts and calling',
+    why: 'So “call Rohan” can find the person in your contacts and place the call.',
+    unlocks: 'Calling by name or number'},
   {id: 'access', title: 'Notification access',
     why: 'To read and summarise your message notifications. It stays on this phone.',
     unlocks: '“Read my notifications”'},
@@ -31,6 +34,7 @@ const list = (id: PermId): string[] => {
     case 'phone':
       return [android('READ_PHONE_STATE'), android('ANSWER_PHONE_CALLS'),
         sdk >= 33 ? android('READ_MEDIA_AUDIO') : android('READ_EXTERNAL_STORAGE')];
+    case 'contacts': return [android('READ_CONTACTS'), android('CALL_PHONE')];
     default: return [];
   }
 };

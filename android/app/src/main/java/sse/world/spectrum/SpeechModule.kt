@@ -153,7 +153,8 @@ class SpeechPackage : ReactPackage {
             WakeModule(c),
             CallModule(c),
             NotificationModule(c),
-            CalendarModule(c)
+            CalendarModule(c),
+            ContactsModule(c)
         )
 
     override fun createViewManagers(c: ReactApplicationContext): List<ViewManager<View, *>> = emptyList()

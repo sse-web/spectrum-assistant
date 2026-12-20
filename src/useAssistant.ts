@@ -8,7 +8,6 @@ import {initCallMonitoring, saveCallNote} from './services/callNotes';
 import {handleMemory, recall, wipeMemory} from './services/memory';
 import {runCommand, wipeTasks} from './services/commands';
 import {wipeClients} from './services/clients';
-import {isOnline} from './services/net';
 import {getNotificationsContext} from './services/notifications';
 import {wipeReminders} from './services/reminders';
 import {getLiveWebContext, needsWebSearch} from './services/webSearch';
@@ -157,9 +156,6 @@ export function useAssistant() {
   async function ensureBrain() {
     if (llama.current) return;
     if (!(await RNFS.exists(FILE))) {
-      if (!(await isOnline(3000))) {
-        throw new Error('Connect to internet once to download Qwen brain');
-      }
       setDownload({label: 'Downloading Qwen brain…', progress: 0});
       let downloaded = false;
       let lastErr: unknown = null;

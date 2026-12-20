@@ -1,15 +1,19 @@
 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>html,body{margin:0;height:100%;background:#050914;overflow:hidden}#hud{position:absolute;left:10px;top:8px;color:#e2e8f0;font:14px sans-serif}</style></head>
+<style>html,body{margin:0;height:100%;background:transparent;overflow:hidden}#hud{position:absolute;left:10px;top:8px;color:#e2e8f0;font:14px sans-serif}</style></head>
 <body><div id="hud">Drag to turn · pinch to zoom · tap a tower</div>
 <script src="three.min.js"></script>
 <script>
-const scene = new THREE.Scene(), renderer = new THREE.WebGLRenderer({antialias: true});
-renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(devicePixelRatio);
+const scene = new THREE.Scene(), renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+renderer.setSize(1, 1); renderer.setPixelRatio(devicePixelRatio);
 document.body.appendChild(renderer.domElement);
-const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
 scene.add(new THREE.AmbientLight(0x8899bb, 0.9));
 const sun = new THREE.DirectionalLight(0xffffff, 0.9); sun.position.set(6, 12, 8); scene.add(sun);
 const grid = new THREE.GridHelper(40, 40, 0x1e3a5f, 0x0f1f33); scene.add(grid);
+window.setTheme = dark => {
+  grid.material.color.setHex(dark ? 0x1e3a5f : 0x94a3b8);
+  document.getElementById('hud').style.color = dark ? '#e2e8f0' : '#1e293b';
+};
 let towers = [], angle = 0.8, zoom = 14, tilt = 0.7, drag = null, idle = true;
 
 window.setClients = list => {
@@ -26,7 +30,16 @@ window.setClients = list => {
   zoom = 8 + cols * 2.2;
 };
 
+let W = 0, H = 0;
+// The page can load while its tab is hidden (size 0), so re-fit whenever the size changes.
+function fit() {
+  if (innerWidth > 0 && innerHeight > 0 && (innerWidth !== W || innerHeight !== H)) {
+    W = innerWidth; H = innerHeight;
+    renderer.setSize(W, H); camera.aspect = W / H; camera.updateProjectionMatrix();
+  }
+}
 function frame() {
+  fit();
   if (idle) angle += 0.004;
   camera.position.set(Math.sin(angle) * zoom, zoom * tilt, Math.cos(angle) * zoom);
   camera.lookAt(0, 1, 0); renderer.render(scene, camera); requestAnimationFrame(frame);

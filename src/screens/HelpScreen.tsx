@@ -1,6 +1,6 @@
 import React from 'react';
 import {ScrollView, Text} from 'react-native';
-import {Card, s} from '../components/ui';
+import {Card, useUI} from '../components/ui';
 
 const GROUPS: [string, string[]][] = [
   ['Talking', ['“Spectrum”, then your question', '“Spectrum”, then “start” for command mode, “end” to stop', '“What time is it?”', '“Remember that my exam is on Friday”']],
@@ -13,6 +13,7 @@ const GROUPS: [string, string[]][] = [
 ];
 
 export default function HelpScreen() {
+  const {s} = useUI();
   return (
     <ScrollView>
       <Text style={s.title}>What can I say?</Text>

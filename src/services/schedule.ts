@@ -47,6 +47,16 @@ export async function getCalendarEventsForDay(day: Date, requestPerm = false): P
   return CalendarManager.getEvents(start, end).catch(() => []);
 }
 
+// Events from the phone's calendar for the next few days, for the Tasks screen.
+export async function getUpcomingEvents(days = 7): Promise<CalendarEvent[]> {
+  if (Platform.OS !== 'android' || !CalendarManager?.getEvents) return [];
+  const ok = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_CALENDAR).catch(() => false);
+  if (!ok) return [];
+  const start = Date.now() - 60 * 60 * 1000;
+  const list: CalendarEvent[] = await CalendarManager.getEvents(start, start + days * 86400000).catch(() => []);
+  return list.sort((a, b) => a.startMs - b.startMs);
+}
+
 function formatTime(ms: number): string {
   return new Date(ms).toLocaleTimeString('en-IN', {hour: 'numeric', minute: '2-digit'});
 }

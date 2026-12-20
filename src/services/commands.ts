@@ -4,6 +4,7 @@ import {acceptIncomingCall, toggleSpeakerphoneNotes} from './callNotes';
 import {handleClient} from './clients';
 import {clearStoredNotifications} from './notifications';
 import {handleReminder} from './reminders';
+import {placeCall} from './calls';
 import {handleSchedule} from './schedule';
 
 const TASKS = `${RNFS.DocumentDirectoryPath}/tasks.json`;
@@ -46,16 +47,8 @@ export async function runCommand(said: string): Promise<string | null> {
     toggleSpeakerphoneNotes(false);
     return '✓ Speakerphone turned off.';
   }
-  const dial = t.match(/^call (\+?[\d\s-]{7,15})$/);
-  if (dial) {
-    const num = dial[1].replace(/[\s-]/g, '');
-    try {
-      await Linking.openURL(`tel:${num}`);
-      return `✓ Dialing ${num}.`;
-    } catch {
-      return `I couldn't dial ${num}.`;
-    }
-  }
+  const dial = t.match(/^(?:call|phone|dial|ring)\s+(.+)$/);
+  if (dial && !/^(?:me|back)\b/.test(dial[1])) return placeCall(dial[1]);
 
   // Open app (supports multi-word names)
   const open = t.match(/^(?:please )?open (.+)$/);
