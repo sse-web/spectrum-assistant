@@ -2,12 +2,15 @@ name: Build Windows app
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths: ['desktop/**', '.github/workflows/desktop.yml']
 
 jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 45
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: desktop
@@ -21,9 +24,27 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package.json
       - run: npm install
+      - run: npm run typecheck
       - run: npm test
       - run: npm run dist
       - uses: actions/upload-artifact@v6
         with:
           name: spectrum-windows
           path: desktop/release/*.exe
+      - name: Upload EXE to latest GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = gh release list --limit 1 --json tagName --jq ".[0].tagName"
+          if (-not $tag) {
+            $ver = (Get-Content package.json | ConvertFrom-Json).version
+            $tag = "v$ver"
+            gh release create $tag --title "Spectrum Agent OS $tag" --generate-notes
+          }
+          $files = Get-ChildItem -Path release -Filter *.exe | ForEach-Object { $_.FullName }
+          if (-not $files) {
+            throw "No .exe file found in desktop/release"
+          }
+          gh release upload $tag @files --clobber
+          Write-Host "Uploaded EXE to release $tag"
