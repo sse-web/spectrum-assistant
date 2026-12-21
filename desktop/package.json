@@ -2,7 +2,7 @@
   "name": "spectrum-agent-os",
   "productName": "Spectrum Agent OS",
   "version": "2.0.0",
-  "description": "Spectrum Agent OS for Windows: 100% offline local AI receptionist, 3D client city, self-writing sandboxed skills, command center, and PC control—no Ollama required.",
+  "description": "Spectrum Agent OS for Windows & macOS: 100% offline local AI receptionist, 3D client city, self-writing sandboxed skills, command center, and PC control—no Ollama required.",
   "author": "Spectrum",
   "type": "module",
   "main": "dist-main/main.js",
@@ -16,7 +16,8 @@
     "dev:web": "vite --host 0.0.0.0 --port 5173",
     "typecheck": "tsc --noEmit",
     "test": "tsc -p tsconfig.test.json && node tests/out/tests/run.js",
-    "dist": "npm run build && electron-builder --win nsis --x64"
+    "dist": "npm run build && electron-builder --win nsis --x64",
+    "dist:mac": "npm run build && electron-builder --mac dmg"
   },
   "dependencies": {
     "@huggingface/transformers": "^3.7.0",
@@ -63,6 +64,13 @@
         }
       ],
       "icon": "build/icon.png"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.productivity"
     },
     "nsis": {
       "oneClick": false,
