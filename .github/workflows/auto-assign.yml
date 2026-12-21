@@ -1,0 +1,89 @@
+name: Auto-Assign Issues, PRs & Reviewers
+on:
+  issues:
+    types: [opened, reopened]
+  pull_request_target:
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  issues: write
+  pull-requests: write
+  contents: read
+
+jobs:
+  auto-assign:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Auto-assign users and at least 1 reviewer
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+
+            // Fetch human collaborators with push/maintain/admin access
+            const {data: collabs} = await github.rest.repos.listCollaborators({
+              owner,
+              repo,
+              affiliation: 'all',
+              per_page: 50,
+            });
+            const humans = collabs
+              .filter(u => u.type === 'User' && !u.login.endsWith('[bot]'))
+              .map(u => u.login);
+
+            if (!humans.length) {
+              core.info('No human collaborators found to assign.');
+              return;
+            }
+
+            if (context.eventName === 'issues') {
+              const issue = context.payload.issue;
+              if (!issue.assignees || issue.assignees.length === 0) {
+                const pick = humans[issue.number % humans.length];
+                await github.rest.issues.addAssignees({
+                  owner,
+                  repo,
+                  issue_number: issue.number,
+                  assignees: [pick],
+                });
+                core.info(`Assigned issue #${issue.number} to @${pick}`);
+              }
+              return;
+            }
+
+            const pr = context.payload.pull_request;
+            if (!pr || pr.draft) {
+              core.info('Skipping draft PR.');
+              return;
+            }
+
+            // 1. Auto-assign PR assignee (prefer PR author if collaborator, otherwise round-robin)
+            if (!pr.assignees || pr.assignees.length === 0) {
+              const assignee = humans.includes(pr.user.login)
+                ? pr.user.login
+                : humans[pr.number % humans.length];
+              await github.rest.issues.addAssignees({
+                owner,
+                repo,
+                issue_number: pr.number,
+                assignees: [assignee],
+              });
+              core.info(`Assigned PR #${pr.number} to @${assignee}`);
+            }
+
+            // 2. Auto-assign at least 1 reviewer (must not be the PR author)
+            const eligibleReviewers = humans.filter(u => u !== pr.user.login);
+            const currentReviewers = (pr.requested_reviewers || []).map(r => r.login);
+
+            if (currentReviewers.length === 0 && eligibleReviewers.length > 0) {
+              const reviewer = eligibleReviewers[pr.number % eligibleReviewers.length];
+              await github.rest.pulls.requestReviewers({
+                owner,
+                repo,
+                pull_number: pr.number,
+                reviewers: [reviewer],
+              });
+              core.info(`Requested review on PR #${pr.number} from @${reviewer}`);
+            } else if (eligibleReviewers.length === 0) {
+              core.warning('No collaborator other than the PR author is available to request as reviewer.');
+            }

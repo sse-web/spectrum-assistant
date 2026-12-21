@@ -1,0 +1,17 @@
+name: Release All Platforms (v* Tags)
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    uses: ./.github/workflows/build.yml
+    secrets: inherit
+
+  desktop:
+    uses: ./.github/workflows/desktop.yml
+    secrets: inherit
