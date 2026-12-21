@@ -13,8 +13,8 @@ android {
         applicationId "sse.world.spectrum"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 15
-        versionName "1.5.0"
+        versionCode 16
+        versionName "1.6.0"
     }
     packagingOptions { jniLibs { pickFirsts += ["**/libc++_shared.so"] } }
     signingConfigs {
