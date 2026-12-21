@@ -116,7 +116,10 @@ export function runCallPrepOnDesktop(
   };
 }
 
-export function runQuickOsAction(action: 'notepad' | 'calculator' | 'minimize-others' | 'open-folder', dataDir: string): string {
+export function runQuickOsAction(
+  action: 'notepad' | 'calculator' | 'minimize-others' | 'open-folder',
+  dataDir: string,
+): string {
   if (process.platform === 'win32') {
     if (action === 'notepad') {
       spawn('notepad.exe', [], {detached: true, stdio: 'ignore'}).unref();
@@ -139,5 +142,29 @@ export function runQuickOsAction(action: 'notepad' | 'calculator' | 'minimize-ot
       return 'Opened Spectrum local data folder in File Explorer.';
     }
   }
-  return `Desktop action "${action}" is ready for Windows (current OS: ${process.platform}).`;
+
+  if (process.platform === 'darwin') {
+    if (action === 'notepad') {
+      spawn('open', ['-a', 'TextEdit'], {detached: true, stdio: 'ignore'}).unref();
+      return 'Opened macOS TextEdit.';
+    }
+    if (action === 'calculator') {
+      spawn('open', ['-a', 'Calculator'], {detached: true, stdio: 'ignore'}).unref();
+      return 'Opened macOS Calculator.';
+    }
+    if (action === 'minimize-others') {
+      execFile(
+        'osascript',
+        ['-e', 'tell application "System Events" to set visible of every process whose frontmost is false to false'],
+        () => {},
+      );
+      return 'Hid background apps on macOS.';
+    }
+    if (action === 'open-folder') {
+      spawn('open', [dataDir], {detached: true, stdio: 'ignore'}).unref();
+      return 'Opened Spectrum local data folder in Finder.';
+    }
+  }
+
+  return `Desktop action "${action}" is ready for Windows and macOS (current OS: ${process.platform}).`;
 }
