@@ -1,26 +1,76 @@
 import React, {createContext, useContext} from 'react';
 
 export type Palette = {
-  dark: boolean; bg: string; bgTop: string; surface: string; border: string; text: string; textSoft: string;
-  dim: string; accent: string; accentSoft: string; violet: string; warm: string; good: string; danger: string;
-  dangerBg: string; primary: string; navBg: string; track: string; chipBg: string; bubbleMe: [string, string];
+  dark: boolean;
+  bg: string;
+  bgTop: string;
+  surface: string;
+  border: string;
+  text: string;
+  textSoft: string;
+  dim: string;
+  accent: string;
+  accentSoft: string;
+  violet: string;
+  warm: string;
+  good: string;
+  danger: string;
+  dangerBg: string;
+  primary: string;
+  navBg: string;
+  track: string;
+  chipBg: string;
+  bubbleMe: [string, string];
   onPrimary: string;
 };
 
+// Spectrum Agent OS obsidian-cyan dark HUD palette (matching the desktop app)
 export const DARK: Palette = {
-  dark: true, bg: '#070a14', bgTop: '#1c2152', surface: 'rgba(255,255,255,0.07)', border: 'rgba(255,255,255,0.11)',
-  text: '#eef2ff', textSoft: '#dbe4ff', dim: '#9aa4c0', accent: '#67e8f9', accentSoft: 'rgba(103,232,249,0.14)',
-  violet: '#a78bfa', warm: '#fbbf24', good: '#34d399', danger: '#fca5a5', dangerBg: '#7f1d1d', primary: '#6366f1',
-  navBg: 'rgba(16,20,44,0.92)', track: 'rgba(255,255,255,0.12)', chipBg: 'rgba(255,255,255,0.04)',
-  bubbleMe: ['#6366f1', '#7c3aed'], onPrimary: '#ffffff',
+  dark: true,
+  bg: '#050911',
+  bgTop: '#0a1628',
+  surface: 'rgba(10,20,35,0.92)',
+  border: 'rgba(125,170,215,0.18)',
+  text: '#e6eef8',
+  textSoft: '#cbd5e1',
+  dim: '#7c93b0',
+  accent: '#38bdf8',
+  accentSoft: 'rgba(56,189,248,0.16)',
+  violet: '#a78bfa',
+  warm: '#f59e0b',
+  good: '#10b981',
+  danger: '#fb7185',
+  dangerBg: '#7f1d1d',
+  primary: '#0284c7',
+  navBg: 'rgba(8,16,28,0.96)',
+  track: 'rgba(125,170,215,0.16)',
+  chipBg: 'rgba(15,29,48,0.88)',
+  bubbleMe: ['#0284c7', '#0ea5e9'],
+  onPrimary: '#f8fafc',
 };
 
 export const LIGHT: Palette = {
-  dark: false, bg: '#f3f5ff', bgTop: '#dbe3ff', surface: '#ffffff', border: 'rgba(15,23,42,0.09)',
-  text: '#0f172a', textSoft: '#1e293b', dim: '#566080', accent: '#0e7490', accentSoft: 'rgba(14,116,144,0.12)',
-  violet: '#6d28d9', warm: '#b45309', good: '#047857', danger: '#b91c1c', dangerBg: '#b91c1c', primary: '#4f46e5',
-  navBg: 'rgba(255,255,255,0.95)', track: 'rgba(15,23,42,0.1)', chipBg: 'rgba(255,255,255,0.7)',
-  bubbleMe: ['#6366f1', '#7c3aed'], onPrimary: '#ffffff',
+  dark: false,
+  bg: '#f1f5f9',
+  bgTop: '#dbeafe',
+  surface: '#ffffff',
+  border: 'rgba(15,23,42,0.1)',
+  text: '#0f172a',
+  textSoft: '#1e293b',
+  dim: '#566080',
+  accent: '#0284c7',
+  accentSoft: 'rgba(2,132,199,0.12)',
+  violet: '#6d28d9',
+  warm: '#b45309',
+  good: '#047857',
+  danger: '#e11d48',
+  dangerBg: '#be123c',
+  primary: '#0284c7',
+  navBg: 'rgba(255,255,255,0.96)',
+  track: 'rgba(15,23,42,0.1)',
+  chipBg: 'rgba(255,255,255,0.85)',
+  bubbleMe: ['#0284c7', '#0ea5e9'],
+  onPrimary: '#ffffff',
 };
 
 export type ThemeMode = 'system' | 'light' | 'dark';

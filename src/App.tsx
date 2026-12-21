@@ -6,11 +6,13 @@ import {LABEL, Tab, TabIcon, TABS} from './components/TabIcon';
 import {useUI} from './components/ui';
 import ChatScreen from './screens/ChatScreen';
 import ClientsScreen from './screens/ClientsScreen';
+import CommandScreen from './screens/CommandScreen';
 import HelpScreen from './screens/HelpScreen';
 import HomeScreen from './screens/HomeScreen';
 import MoreScreen, {MorePage} from './screens/MoreScreen';
 import OnboardingScreen from './screens/OnboardingScreen';
 import SettingsScreen from './screens/SettingsScreen';
+import SkillsScreen from './screens/SkillsScreen';
 import StoreScreen from './screens/StoreScreen';
 import TasksScreen from './screens/TasksScreen';
 import {allStatus, PERMS} from './services/permissions';
@@ -18,7 +20,13 @@ import {DARK, LIGHT, ThemeProvider} from './theme';
 import {useAssistant} from './useAssistant';
 
 const FLAG = `${RNFS.DocumentDirectoryPath}/onboarded.txt`;
-const PAGE_TITLE = {Store: 'Language store', Settings: 'Settings', Help: 'What can I say?'};
+const PAGE_TITLE: Record<MorePage, string> = {
+  Command: 'Command Center',
+  Skills: 'Self-Writing Skills',
+  Store: 'Language store',
+  Settings: 'Settings',
+  Help: 'What can I say?',
+};
 
 export default function App() {
   const a = useAssistant();
@@ -39,13 +47,21 @@ function Shell({a}: {a: ReturnType<typeof useAssistant>}) {
   const [page, setPage] = useState<MorePage | null>(null);
   const [missing, setMissing] = useState<string[]>([]);
   const [kb, setKb] = useState(false);
-  const refresh = `${tab}:${a.turns.length}`;
-  const openPage = (p: MorePage) => {setTab('More'); setPage(p);};
+  const refresh = `${tab}:${page ?? ''}:${a.turns.length}`;
+  const openPage = (p: MorePage) => {
+    setTab('More');
+    setPage(p);
+  };
 
-  useEffect(() => {RNFS.exists(FLAG).then(setReady);}, []);
+  useEffect(() => {
+    RNFS.exists(FLAG).then(setReady);
+  }, []);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (tab === 'More' && page) {setPage(null); return true;}
+      if (tab === 'More' && page) {
+        setPage(null);
+        return true;
+      }
       return false;
     });
     return () => sub.remove();
@@ -53,7 +69,10 @@ function Shell({a}: {a: ReturnType<typeof useAssistant>}) {
   useEffect(() => {
     const on = Keyboard.addListener('keyboardDidShow', () => setKb(true));
     const off = Keyboard.addListener('keyboardDidHide', () => setKb(false));
-    return () => {on.remove(); off.remove();};
+    return () => {
+      on.remove();
+      off.remove();
+    };
   }, []);
   const check = useCallback(() => {
     allStatus().then(st => setMissing(PERMS.filter(p => !st[p.id]).map(p => p.title)));
@@ -85,7 +104,10 @@ function Shell({a}: {a: ReturnType<typeof useAssistant>}) {
       <StatusBar barStyle={t.dark ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
       <SafeAreaView style={x.safe}>
         {missing.length > 0 && (
-          <Pressable style={[x.banner, {backgroundColor: t.dark ? 'rgba(245,158,11,0.14)' : 'rgba(180,83,9,0.08)', borderColor: t.warm}]} onPress={() => setSetup(true)}>
+          <Pressable
+            style={[x.banner, {backgroundColor: t.dark ? 'rgba(245,158,11,0.14)' : 'rgba(180,83,9,0.08)', borderColor: t.warm}]}
+            onPress={() => setSetup(true)}
+          >
             <Text style={{color: t.warm, fontSize: 12}}>{`Locked until allowed: ${missing.join(', ')}. Tap to set up.`}</Text>
           </Pressable>
         )}
@@ -102,22 +124,42 @@ function Shell({a}: {a: ReturnType<typeof useAssistant>}) {
         )}
 
         <View style={{flex: 1}}>
-          <View style={[x.fill, hide(tab !== 'Home')]}><HomeScreen a={a} go={v => setTab(v as Tab)} /></View>
-          <View style={[x.fill, hide(tab !== 'Chat')]}><ChatScreen a={a} /></View>
-          <View style={[x.fill, hide(tab !== 'Tasks')]}><TasksScreen refresh={refresh} /></View>
-          <View style={[x.fill, hide(tab !== 'Clients')]}><ClientsScreen a={a} go={v => setTab(v as Tab)} refresh={refresh} /></View>
+          <View style={[x.fill, hide(tab !== 'Home')]}>
+            <HomeScreen a={a} go={v => setTab(v as Tab)} openAgentPage={p => openPage(p)} />
+          </View>
+          <View style={[x.fill, hide(tab !== 'Chat')]}>
+            <ChatScreen a={a} />
+          </View>
+          <View style={[x.fill, hide(tab !== 'Tasks')]}>
+            <TasksScreen refresh={refresh} />
+          </View>
+          <View style={[x.fill, hide(tab !== 'Clients')]}>
+            <ClientsScreen a={a} go={v => setTab(v as Tab)} refresh={refresh} />
+          </View>
           <View style={[x.fill, hide(tab !== 'More')]}>
             {page && (
               <Pressable style={{paddingVertical: 8}} onPress={() => setPage(null)}>
-                <Text style={{color: t.accent, fontSize: 14, fontWeight: '600'}}>{`‹  More  ·  ${PAGE_TITLE[page]}`}</Text>
+                <Text style={{color: t.accent, fontSize: 14, fontWeight: '600'}}>{`‹  Agent OS  ·  ${PAGE_TITLE[page]}`}</Text>
               </Pressable>
             )}
-            <View style={[x.fill, hide(page !== null)]}><MoreScreen open={setPage} onSetup={() => setSetup(true)} locked={missing.length} /></View>
-            <View style={[x.fill, hide(page !== 'Store')]}><StoreScreen a={a} refresh={refresh} /></View>
+            <View style={[x.fill, hide(page !== null)]}>
+              <MoreScreen open={setPage} onSetup={() => setSetup(true)} locked={missing.length} />
+            </View>
+            <View style={[x.fill, hide(page !== 'Command')]}>
+              <CommandScreen refresh={refresh} go={v => {setPage(null); setTab(v as Tab);}} />
+            </View>
+            <View style={[x.fill, hide(page !== 'Skills')]}>
+              <SkillsScreen refresh={refresh} />
+            </View>
+            <View style={[x.fill, hide(page !== 'Store')]}>
+              <StoreScreen a={a} refresh={refresh} />
+            </View>
             <View style={[x.fill, hide(page !== 'Settings')]}>
               <SettingsScreen a={a} refresh={refresh} onStore={() => openPage('Store')} onSetup={() => setSetup(true)} />
             </View>
-            <View style={[x.fill, hide(page !== 'Help')]}><HelpScreen /></View>
+            <View style={[x.fill, hide(page !== 'Help')]}>
+              <HelpScreen />
+            </View>
           </View>
         </View>
 
@@ -126,7 +168,15 @@ function Shell({a}: {a: ReturnType<typeof useAssistant>}) {
             {TABS.map(name => {
               const active = tab === name;
               return (
-                <Pressable key={name} style={x.navBtn} onPress={() => setTab(name)} accessibilityLabel={LABEL[name]}>
+                <Pressable
+                  key={name}
+                  style={x.navBtn}
+                  onPress={() => {
+                    if (name === 'More') setPage(null);
+                    setTab(name);
+                  }}
+                  accessibilityLabel={LABEL[name]}
+                >
                   <TabIcon tab={name} color={active ? t.accent : t.dim} />
                   <Text style={{color: active ? t.accent : t.dim, fontSize: 11, fontWeight: active ? '700' : '500'}}>{LABEL[name]}</Text>
                 </Pressable>
@@ -144,8 +194,17 @@ const x = StyleSheet.create({
   fill: {flex: 1},
   banner: {borderWidth: 1, borderRadius: 12, padding: 8, marginBottom: 8},
   nav: {
-    position: 'absolute', left: 14, right: 14, bottom: 14, height: 68, borderRadius: 34, borderWidth: 1,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', elevation: 8,
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    bottom: 14,
+    height: 68,
+    borderRadius: 34,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    elevation: 8,
   },
   navBtn: {alignItems: 'center', justifyContent: 'center', width: 64, height: 60},
 });
