@@ -51,7 +51,7 @@ export function useVoice(opts: {ready: boolean; onError: (m: string) => void}) {
       const p = play.current;
       p.ctx ??= new AudioContext();
       const buf = p.ctx.createBuffer(1, samples.length, rate);
-      buf.copyToChannel(samples, 0);
+      buf.copyToChannel(new Float32Array(samples), 0);
       const src = p.ctx.createBufferSource();
       src.buffer = buf;
       src.connect(p.ctx.destination);
