@@ -3,14 +3,16 @@ import path from 'node:path';
 import {BRAINS, type BrainId} from '../../shared/types.js';
 
 export type Progress = (pct: number) => void;
-const PERSONAS = {
-  friendly: 'warm, cheerful and casual, like a close friend',
-  professional: 'polite, precise and professional, like a good personal assistant',
-  witty: 'playful with light humour, but still genuinely helpful',
-};
-const LENGTH = {short: 90, medium: 180, long: 360};
 
-// Qwen3.5 through llama.cpp, running on this PC.
+const PERSONAS = {
+  friendly: 'warm, cheerful, and conversational',
+  professional: 'polite, crisp, and capable like an executive AI receptionist and assistant',
+  witty: 'sharp with subtle dry wit, while staying concise and helpful',
+};
+
+const LENGTH = {short: 120, medium: 240, long: 480};
+
+// Runs Qwen locally via node-llama-cpp (embedded llama.cpp — no Ollama required).
 export class Brain {
   private llama: any;
   private model: any;
@@ -18,11 +20,17 @@ export class Brain {
   private session: any;
   private loaded = '';
   private systemKey = '';
+
   constructor(private dir: string) {}
 
   private index(): Record<string, string> {
-    try { return JSON.parse(fs.readFileSync(path.join(this.dir, 'brains.json'), 'utf8')); } catch { return {}; }
+    try {
+      return JSON.parse(fs.readFileSync(path.join(this.dir, 'brains.json'), 'utf8'));
+    } catch {
+      return {};
+    }
   }
+
   installed(id: BrainId) {
     const p = this.index()[id];
     return !!p && fs.existsSync(p);
@@ -32,8 +40,10 @@ export class Brain {
     fs.mkdirSync(this.dir, {recursive: true});
     const {createModelDownloader} = await import('node-llama-cpp');
     const downloader = await createModelDownloader({
-      modelUri: BRAINS[id].uri, dirPath: this.dir,
-      onProgress: ({totalSize, downloadedSize}: {totalSize: number; downloadedSize: number}) => onProgress(Math.round((100 * downloadedSize) / Math.max(totalSize, 1))),
+      modelUri: BRAINS[id].uri,
+      dirPath: this.dir,
+      onProgress: ({totalSize, downloadedSize}: {totalSize: number; downloadedSize: number}) =>
+        onProgress(Math.round((100 * downloadedSize) / Math.max(totalSize, 1))),
     });
     const file = await downloader.download();
     fs.writeFileSync(path.join(this.dir, 'brains.json'), JSON.stringify({...this.index(), [id]: file}));
@@ -41,7 +51,7 @@ export class Brain {
 
   async load(id: BrainId) {
     if (this.loaded === id && this.session) return;
-    if (!this.installed(id)) throw new Error('The brain model is not downloaded yet.');
+    if (!this.installed(id)) throw new Error('Brain model is not downloaded yet. Open Models to install it.');
     const {getLlama} = await import('node-llama-cpp');
     this.llama ??= await getLlama();
     await this.context?.dispose();
@@ -54,7 +64,10 @@ export class Brain {
 
   private async makeSession(system: string) {
     const {LlamaChatSession} = await import('node-llama-cpp');
-    this.session = new LlamaChatSession({contextSequence: this.context.getSequence(), systemPrompt: system});
+    this.session = new LlamaChatSession({
+      contextSequence: this.context.getSequence(),
+      systemPrompt: system,
+    });
     this.systemKey = system;
   }
 
@@ -62,26 +75,62 @@ export class Brain {
     this.session?.resetChatHistory?.();
   }
 
-  // Streams the reply. onText receives the whole reply so far, with any hidden "thinking" removed.
-  async ask(opts: {text: string; id: BrainId; name: string; persona: keyof typeof PERSONAS; length: keyof typeof LENGTH; memory: string;
-    signal: AbortSignal; onText: (reply: string) => void}) {
+  async ask(opts: {
+    text: string;
+    id: BrainId;
+    name: string;
+    officeName: string;
+    persona: keyof typeof PERSONAS;
+    length: keyof typeof LENGTH;
+    memory: string;
+    signal: AbortSignal;
+    onText: (reply: string) => void;
+  }) {
     await this.load(opts.id);
     const system =
-      `You are Spectrum, a personal assistant who talks like a real person: ${PERSONAS[opts.persona]}. Use natural contractions and short sentences. ` +
-      `You are talking to ${opts.name}. Reply in one or two short plain sentences unless asked for more. If you don't know, say so. Never claim you did an action. ` +
-      `You run on the user's Windows PC and your answers never leave it. Now: ${new Date().toString()}.`;
-    if (!this.session || system.slice(0, 200) !== this.systemKey.slice(0, 200)) await this.makeSession(system);
+      `You are Spectrum, an offline desktop AI assistant for ${opts.officeName} (${opts.name}). ` +
+      `Style: ${PERSONAS[opts.persona]}. Use natural contractions and concise sentences. ` +
+      `You run 100% locally on the user's PC with zero cloud calls. ` +
+      `When acting as receptionist, check the provided calendar slots and only offer free times. Now: ${new Date().toString()}.`;
+
+    if (!this.session || system.slice(0, 200) !== this.systemKey.slice(0, 200)) {
+      await this.makeSession(system);
+    }
+
     let raw = '';
-    const prompt = opts.memory ? `${opts.memory}\n\n${opts.text}` : opts.text;
-    await this.session.prompt(prompt, {
-      maxTokens: LENGTH[opts.length], temperature: 0.6, signal: opts.signal, stopOnAbortSignal: true,
-      budgets: {thoughtTokens: 0},
-      onTextChunk: (chunk: string) => {
-        raw += chunk;
-        opts.onText(clean(raw));
-      },
-    }).catch((e: Error) => { if (!opts.signal.aborted) throw e; });
+    const prompt = opts.memory ? `${opts.memory}\n\nUser: ${opts.text}` : opts.text;
+    await this.session
+      .prompt(prompt, {
+        maxTokens: LENGTH[opts.length],
+        temperature: 0.6,
+        signal: opts.signal,
+        stopOnAbortSignal: true,
+        budgets: {thoughtTokens: 0},
+        onTextChunk: (chunk: string) => {
+          raw += chunk;
+          opts.onText(clean(raw));
+        },
+      })
+      .catch((e: Error) => {
+        if (!opts.signal.aborted) throw e;
+      });
     return clean(raw);
+  }
+
+  async generateSkillCode(id: BrainId, instruction: string): Promise<string | null> {
+    if (!this.installed(id)) return null;
+    await this.load(id);
+    const {LlamaChatSession} = await import('node-llama-cpp');
+    const temp = new LlamaChatSession({
+      contextSequence: this.context.getSequence(),
+      systemPrompt:
+        'You write concise, pure JavaScript functions. Return ONLY JavaScript code defining `function run(input) { ... }` with no markdown fences and no external imports.',
+    });
+    const out: string = await temp.prompt(
+      `Write a pure JavaScript function run(input) for this skill: ${instruction}. Return a helpful string.`,
+      {maxTokens: 320, temperature: 0.3},
+    );
+    return clean(out).replace(/^```[a-z]*\n?/i, '').replace(/```$/g, '').trim();
   }
 
   async dispose() {

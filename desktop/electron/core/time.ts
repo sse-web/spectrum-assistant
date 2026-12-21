@@ -1,43 +1,39 @@
-export const norm = (s: string) =>
-  s.toLowerCase().replace(/([ap])\.m\.?/g, '$1m').replace(/[.?!,]+$/g, '').replace(/\s+/g, ' ').trim();
+export const uid = () => `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
-export type When = {at: number; daily: boolean; matched: string};
-
-// Understands "in 10 minutes", "at 6 pm", "at 7:30", "tomorrow at 9", and "every day".
-export function parseWhen(t: string, now = new Date()): When | null {
-  const daily = /\b(every ?day|daily)\b/.test(t);
-  const rel = t.match(/\bin (\d+) (second|minute|min|hour)s?\b/);
-  if (rel) {
-    const unit = rel[2].startsWith('h') ? 3600000 : rel[2].startsWith('s') ? 1000 : 60000;
-    return {at: now.getTime() + Number(rel[1]) * unit, daily, matched: rel[0]};
-  }
-  const abs = t.match(/\b(?:at|for) (\d{1,2})(?::(\d{2}))? ?(am|pm)?\b/);
-  if (abs && Number(abs[1]) < 24 && Number(abs[2] ?? 0) < 60) {
-    let h = Number(abs[1]);
-    if (abs[3]) h = (h % 12) + (abs[3] === 'pm' ? 12 : 0);
-    const d = new Date(now);
-    d.setHours(h, Number(abs[2] ?? 0), 0, 0);
-    if (/\btomorrow\b/.test(t)) d.setDate(d.getDate() + 1);
-    // With no am or pm, take whichever time comes next.
-    while (d.getTime() <= now.getTime()) d.setHours(d.getHours() + (!abs[3] && h <= 12 ? 12 : 24));
-    return {at: d.getTime(), daily, matched: abs[0]};
-  }
-  return null;
+export function startOfTomorrow(now = new Date()): Date {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
+  return d;
 }
 
-export function cleanTitle(t: string, when: When | null, lead: RegExp): string {
-  let s = t;
-  if (when) s = s.replace(when.matched, ' ');
-  s = s.replace(/\b(every ?day|daily|today|tomorrow)\b/g, ' ').replace(lead, ' ');
-  s = s.replace(/\b(to|for|that)\b\s*$/, ' ').replace(/^\s*(to|for|that)\b/, ' ').replace(/\s+/g, ' ').trim();
-  return s ? s[0].toUpperCase() + s.slice(1) : '';
+export function tomorrowAt(hour: number, minute = 0, now = new Date()): number {
+  const d = startOfTomorrow(now);
+  d.setHours(hour, minute, 0, 0);
+  return d.getTime();
 }
 
-export const dayStart = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
-export const fmtTime = (ms: number) => new Date(ms).toLocaleTimeString('en-IN', {hour: 'numeric', minute: '2-digit'});
-export const fmtDay = (ms: number, now = Date.now()) => {
-  const diff = Math.round((dayStart(ms) - dayStart(now)) / 86400000);
-  return diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : new Date(ms).toLocaleDateString('en-IN', {weekday: 'short', day: 'numeric', month: 'short'});
-};
-export const fmtWhen = (ms: number) => `${fmtDay(ms)} ${fmtTime(ms)}`;
-export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+export function formatHour(hour: number): string {
+  const suffix = hour >= 12 ? 'PM' : 'AM';
+  const h = hour % 12 === 0 ? 12 : hour % 12;
+  return `${h}:00 ${suffix}`;
+}
+
+export function daysAgo(days: number, now = Date.now()): number {
+  return now - days * 86_400_000;
+}
+
+export function daysSince(ts: number, now = Date.now()): number {
+  return Math.max(0, Math.floor((now - ts) / 86_400_000));
+}
+
+export function parseSlotHour(text: string): number | null {
+  const m = text.toLowerCase().match(/\b(9|10|11|12|1|2|3|4|5)\s*(?::00)?\s*(am|pm)?\b/);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const mer = m[2];
+  if (mer === 'pm' && h < 12) h += 12;
+  else if (mer === 'am' && h === 12) h = 0;
+  else if (!mer) {
+    if (h >= 1 && h <= 5) h += 12;
+  }
+  return h >= 9 && h <= 17 ? h : null;
+}

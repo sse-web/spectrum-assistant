@@ -1,8 +1,8 @@
 {
-  "name": "spectrum-desktop",
-  "productName": "Spectrum",
-  "version": "1.0.0",
-  "description": "Spectrum for Windows: a private voice assistant that runs entirely on your PC.",
+  "name": "spectrum-agent-os",
+  "productName": "Spectrum Agent OS",
+  "version": "2.0.0",
+  "description": "Spectrum Agent OS for Windows: 100% offline local AI receptionist, 3D client city, self-writing sandboxed skills, command center, and PC control—no Ollama required.",
   "author": "Spectrum",
   "type": "module",
   "main": "dist-main/main.js",
@@ -13,6 +13,8 @@
     "build": "npm run build:ui && npm run build:main && npm run build:preload",
     "start": "npm run build && electron .",
     "dev": "npm run build:main && npm run build:preload && concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
+    "dev:web": "vite --host 0.0.0.0 --port 5173",
+    "typecheck": "tsc --noEmit",
     "test": "tsc -p tsconfig.test.json && node tests/out/tests/run.js",
     "dist": "npm run build && electron-builder --win nsis --x64"
   },
@@ -38,12 +40,34 @@
     "wait-on": "^8.0.1"
   },
   "build": {
-    "appId": "sse.world.spectrum.desktop",
-    "productName": "Spectrum",
+    "appId": "sse.world.spectrum.agentos",
+    "productName": "Spectrum Agent OS",
     "asar": false,
-    "directories": {"output": "release", "buildResources": "build"},
-    "files": ["dist/**", "dist-main/**", "build/icon.png", "package.json"],
-    "win": {"target": [{"target": "nsis", "arch": ["x64"]}], "icon": "build/icon.png"},
-    "nsis": {"oneClick": false, "allowToChangeInstallationDirectory": true, "perMachine": false}
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "dist-main/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false
+    }
   }
 }

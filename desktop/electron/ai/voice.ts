@@ -4,11 +4,12 @@ import {KOKORO_REPO} from '../../shared/types.js';
 
 export type Progress = (pct: number) => void;
 
-// Kokoro 82M text to speech, running on this PC through ONNX.
+// Local Kokoro-82M text-to-speech running via ONNX (kokoro-js).
 export class Voice {
   private tts: any;
   private epoch = 0;
   private busy: Promise<unknown> = Promise.resolve();
+
   constructor(private dir: string) {}
 
   get installed() {
@@ -22,12 +23,17 @@ export class Voice {
     const {KokoroTTS} = await import('kokoro-js');
     const files = new Map<string, {loaded: number; total: number}>();
     this.tts = await KokoroTTS.from_pretrained(KOKORO_REPO, {
-      dtype: 'q8', device: 'cpu',
+      dtype: 'q8',
+      device: 'cpu',
       progress_callback: (p: any) => {
         if (p.status === 'progress' && p.total) {
           files.set(p.file, {loaded: p.loaded, total: p.total});
           const all = [...files.values()];
-          onProgress?.(Math.round((100 * all.reduce((a, f) => a + f.loaded, 0)) / all.reduce((a, f) => a + f.total, 0)));
+          onProgress?.(
+            Math.round(
+              (100 * all.reduce((a, f) => a + f.loaded, 0)) / Math.max(1, all.reduce((a, f) => a + f.total, 0)),
+            ),
+          );
         }
       },
     });
@@ -44,19 +50,25 @@ export class Voice {
     this.epoch++;
   }
 
-  // Speaks one sentence at a time, queueing them in order so playback starts as soon as the first one is ready.
-  speak(text: string, voice: string, speed: number, onChunk: (samples: Float32Array, rate: number) => void): Promise<void> {
+  speak(
+    text: string,
+    voice: string,
+    speed: number,
+    onChunk: (samples: Float32Array, rate: number) => void,
+  ): Promise<void> {
     const mine = this.epoch;
-    this.busy = this.busy.then(async () => {
-      if (mine !== this.epoch || !text.trim()) return;
-      const tts = await this.init();
-      for (const part of text.split(/(?<=[.!?,;:])\s+/)) {
-        if (mine !== this.epoch) return;
-        if (!part.trim()) continue;
-        const audio = await tts.generate(part, {voice, speed});
-        if (mine === this.epoch) onChunk(audio.audio as Float32Array, audio.sampling_rate as number);
-      }
-    }).catch(() => {});
+    this.busy = this.busy
+      .then(async () => {
+        if (mine !== this.epoch || !text.trim()) return;
+        const tts = await this.init();
+        for (const part of text.split(/(?<=[.!?,;:])\s+/)) {
+          if (mine !== this.epoch) return;
+          if (!part.trim()) continue;
+          const audio = await tts.generate(part, {voice, speed});
+          if (mine === this.epoch) onChunk(audio.audio as Float32Array, audio.sampling_rate as number);
+        }
+      })
+      .catch(() => {});
     return this.busy as Promise<void>;
   }
 }

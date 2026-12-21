@@ -1,44 +1,176 @@
-export type ThemeMode = 'system' | 'light' | 'dark';
-export type BrainId = '0.8B' | '2B' | '4B';
+export type BrainId = 'qwen2.5-7b' | 'qwen2.5-3b' | 'qwen3.5-2b' | 'qwen3.5-0.8b';
 export type EarsId = 'tiny' | 'base' | 'small';
+export type TabId = 'call' | 'city' | 'skills' | 'command' | 'control';
 
 export type Settings = {
-  name: string; theme: ThemeMode; voice: string; speed: number; persona: 'friendly' | 'professional' | 'witty';
-  length: 'short' | 'medium' | 'long'; brain: BrainId; ears: EarsId; speak: boolean; city: string; setupDone: boolean;
-};
-export const DEFAULT_SETTINGS: Settings = {
-  name: 'User', theme: 'system', voice: 'af_alloy', speed: 1, persona: 'friendly', length: 'short',
-  brain: '2B', ears: 'base', speak: true, city: '', setupDone: false,
+  name: string;
+  officeName: string;
+  voice: string;
+  speed: number;
+  persona: 'friendly' | 'professional' | 'witty';
+  length: 'short' | 'medium' | 'long';
+  brain: BrainId;
+  ears: EarsId;
+  speak: boolean;
+  setupDone: boolean;
 };
 
-export type Reminder = {id: string; title: string; at: number; daily?: boolean};
-export type Task = {id: string; title: string; done: boolean};
-export type Client = {id: string; name: string; notes: string[]; last: number};
-export type Contact = {id: string; name: string; number: string; fav?: boolean};
-export type CalEvent = {id: string; title: string; start: number; end: number; allDay?: boolean; source: 'local' | 'ics'};
-export type CallLog = {id: string; name: string; number: string; at: number};
-export type Turn = {id: string; said: string; response: string; at: number; quiet?: boolean; interrupted?: boolean};
+export const DEFAULT_SETTINGS: Settings = {
+  name: 'User',
+  officeName: 'Spectrum Office',
+  voice: 'bm_george',
+  speed: 1.0,
+  persona: 'professional',
+  length: 'short',
+  brain: 'qwen2.5-7b',
+  ears: 'base',
+  speak: true,
+  setupDone: false,
+};
+
+export type CalEvent = {
+  id: string;
+  title: string;
+  start: number;
+  end: number;
+  status: 'busy' | 'booked';
+  clientName?: string;
+  reason?: string;
+  source: 'local' | 'ics';
+};
+
+export type Client = {
+  id: string;
+  name: string;
+  company: string;
+  service: string;
+  notes: string[];
+  activityScore: number; // 10..100 controls 3D tower height
+  lastContactAt: number;
+  draftFollowUp?: string;
+};
+
+export type Skill = {
+  id: string;
+  name: string;
+  description: string;
+  code: string;
+  sampleInput: string;
+  lastTestOutput: string;
+  sandboxPassed: boolean;
+  createdAt: number;
+};
+
+export type ActivityItem = {
+  id: string;
+  kind: 'call' | 'booking' | 'city' | 'skill' | 'control' | 'system';
+  text: string;
+  at: number;
+};
+
+export type CallMessage = {
+  id: string;
+  speaker: 'caller' | 'agent';
+  text: string;
+  heardByWhisper?: boolean;
+  at: number;
+};
+
+export type Task = {
+  id: string;
+  title: string;
+  done: boolean;
+};
+
+export type MemoryNote = {
+  id: string;
+  title: string;
+  content: string;
+  tags: string[];
+  at: number;
+};
 
 export type Data = {
-  settings: Settings; reminders: Reminder[]; tasks: Task[]; clients: Client[];
-  contacts: Contact[]; events: CalEvent[]; calls: CallLog[]; turns: Turn[];
+  settings: Settings;
+  events: CalEvent[];
+  clients: Client[];
+  skills: Skill[];
+  tasks: Task[];
+  memories: MemoryNote[];
+  activity: ActivityItem[];
+  callMessages: CallMessage[];
+  leadsThisMonth: number;
+  reviewsCount: number;
 };
-export type ModelKind = 'brain' | 'voice' | 'ears';
-export type ModelState = {kind: ModelKind; id: string; label: string; size: string; installed: boolean; progress?: number};
-export type Briefing = {weather: string | null; news: string[]};
 
-export const BRAINS: Record<BrainId, {label: string; uri: string; size: string}> = {
-  '0.8B': {label: 'Qwen3.5 0.8B · fastest', uri: 'hf:unsloth/Qwen3.5-0.8B-GGUF:Q4_K_M', size: '0.5 GB'},
-  '2B': {label: 'Qwen3.5 2B · balanced', uri: 'hf:unsloth/Qwen3.5-2B-GGUF:Q4_K_M', size: '1.3 GB'},
-  '4B': {label: 'Qwen3.5 4B · smartest', uri: 'hf:unsloth/Qwen3.5-4B-GGUF:Q4_K_M', size: '2.7 GB'},
+export type ModelKind = 'brain' | 'voice' | 'ears';
+export type ModelState = {
+  kind: ModelKind;
+  id: string;
+  label: string;
+  shortLabel: string;
+  size: string;
+  installed: boolean;
 };
-export const EARS: Record<EarsId, {label: string; repo: string; size: string}> = {
-  tiny: {label: 'Whisper tiny · fastest', repo: 'Xenova/whisper-tiny.en', size: '40 MB'},
-  base: {label: 'Whisper base · balanced', repo: 'Xenova/whisper-base.en', size: '75 MB'},
-  small: {label: 'Whisper small · most accurate', repo: 'Xenova/whisper-small.en', size: '250 MB'},
+
+export type SystemMetrics = {
+  cpuPct: number;
+  memUsedGb: number;
+  memTotalGb: number;
+  memPct: number;
+  cloudCalls: number;
+  cloudBytes: number;
+  platform: string;
 };
+
+export type PrepResult = {
+  clientName: string;
+  agendaPath: string;
+  agendaText: string;
+  launchedApps: string[];
+  focusMinutes: number;
+};
+
+export const BRAINS: Record<BrainId, {label: string; shortLabel: string; uri: string; size: string}> = {
+  'qwen2.5-7b': {
+    label: 'Qwen 2.5 7B · video stack (16 GB RAM)',
+    shortLabel: 'Qwen 2.5 7B',
+    uri: 'hf:Qwen/Qwen2.5-7B-Instruct-GGUF:qwen2.5-7b-instruct-q4_k_m.gguf',
+    size: '4.7 GB',
+  },
+  'qwen2.5-3b': {
+    label: 'Qwen 2.5 3B · fast & smart (8 GB RAM)',
+    shortLabel: 'Qwen 2.5 3B',
+    uri: 'hf:Qwen/Qwen2.5-3B-Instruct-GGUF:qwen2.5-3b-instruct-q4_k_m.gguf',
+    size: '2.1 GB',
+  },
+  'qwen3.5-2b': {
+    label: 'Qwen 3.5 2B · lightweight',
+    shortLabel: 'Qwen 3.5 2B',
+    uri: 'hf:unsloth/Qwen3.5-2B-GGUF:Q4_K_M',
+    size: '1.3 GB',
+  },
+  'qwen3.5-0.8b': {
+    label: 'Qwen 3.5 0.8B · ultra-fast',
+    shortLabel: 'Qwen 3.5 0.8B',
+    uri: 'hf:unsloth/Qwen3.5-0.8B-GGUF:Q4_K_M',
+    size: '0.5 GB',
+  },
+};
+
+export const EARS: Record<EarsId, {label: string; shortLabel: string; repo: string; size: string}> = {
+  tiny: {label: 'Whisper tiny.en · fastest', shortLabel: 'Whisper tiny.en', repo: 'Xenova/whisper-tiny.en', size: '40 MB'},
+  base: {label: 'Whisper base.en · video stack', shortLabel: 'Whisper base.en', repo: 'Xenova/whisper-base.en', size: '75 MB'},
+  small: {label: 'Whisper small.en · highest accuracy', shortLabel: 'Whisper small.en', repo: 'Xenova/whisper-small.en', size: '250 MB'},
+};
+
 export const VOICES = [
-  ['af_alloy', 'Alloy · US female'], ['af_heart', 'Heart · US female'], ['af_bella', 'Bella · US female'],
-  ['am_adam', 'Adam · US male'], ['bf_emma', 'Emma · UK female'], ['bm_george', 'George · UK male'],
+  ['bm_george', 'George · UK male (Jarvis style)'],
+  ['am_adam', 'Adam · US male'],
+  ['bf_emma', 'Emma · UK female'],
+  ['af_alloy', 'Alloy · US female'],
+  ['af_heart', 'Heart · US female'],
+  ['af_bella', 'Bella · US female'],
 ] as const;
+
 export const KOKORO_REPO = 'onnx-community/Kokoro-82M-v1.0-ONNX';

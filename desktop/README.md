@@ -1,38 +1,24 @@
-# Spectrum for Windows
+# Spectrum Agent OS (Desktop Edition — No Ollama Required)
 
-A private voice assistant that runs entirely on your PC. No accounts, no API keys, nothing leaves the computer except
-live news and weather when you ask for them.
+A completely rebuilt, 100% offline Windows desktop AI assistant modeled on the JARVIS Agent OS workflow—embedding **llama.cpp (`node-llama-cpp`)**, **Whisper ONNX (`@huggingface/transformers`)**, and **Kokoro-82M (`kokoro-js`)** directly inside Electron so users never need to install Ollama or use cloud API keys.
 
-## Three panels
+## What's Inside (All 5 Upgrades)
+1. **Live Call Receptionist HUD**: Radial audio visualizer, live Whisper on-device transcript, tomorrow's `9:00 AM`–`5:00 PM` calendar with live `FREE` / `BUSY` / `BOOKED` slots, and a 1-click Test Call Simulator.
+2. **Spectrum City (3D Client Skyline)**: Interactive HTML5 Canvas 3D tower city (Cyan = active, Amber = cooling, Red = quiet 30+ days) that scans quiet clients and drafts personalized follow-ups into your local Second Brain for review.
+3. **Self-Writing Skills (Isolated JS Sandbox)**: Describe any repeated job in one sentence; Spectrum writes JavaScript, tests it inside an isolated `node:vm` sandbox (no network, no filesystem, 300ms timeout), and installs it live.
+4. **Command Center & Second Brain**: Mission-control KPIs, `0 B` sent to cloud counter, live activity feed, open tasks, local cosine-similarity vector search, and live CPU/RAM telemetry.
+5. **Windows PC Control & Call Prep**: Pulls a client's Second Brain dossier, writes a structured agenda file, opens it in Windows Notepad, starts a 30-minute focus timer, and exposes direct Windows actions.
 
-1. **Calls**: contacts (import .vcf or .csv), keypad and recent calls. A call opens in Phone Link or your default calling app.
-2. **Chat**: talk or type. Replies stream in as Qwen writes them, and Kokoro starts speaking after the first few words.
-   Start talking while it speaks and it stops and listens.
-3. **Planner**: today's briefing (weather and headlines), calendar (import .ics), reminders with Windows notifications, tasks and clients.
-
-Press **Ctrl + Shift + Space** anywhere to talk. Closing the window keeps Spectrum in the tray.
-
-## Run it
-
-```
-cd desktop
+## Running & Building on Windows
+```bash
 npm install
-npm test        # checks the command logic
-npm start       # builds and opens the app
-npm run dist    # makes the Windows installer in desktop/release
+npm test
+npm run dev      # Run Electron desktop app locally
+npm run dist     # Build Windows NSIS installer (.exe) in release/
 ```
 
-On first launch Spectrum asks to download its models: a Qwen3.5 brain (0.5 to 2.7 GB), the Kokoro voice (about 90 MB)
-and a Whisper model (40 to 250 MB). After that it works offline. GitHub Actions also builds the installer: run
-**Build Windows app** and download the `spectrum-windows` artifact.
-
-## Voice commands
-
-"Call Rohan", "Remind me to study at 6 pm every day", "Schedule physics tomorrow at 6 pm", "Free slots tomorrow",
-"What's on my calendar?", "Add task finish homework", "Add clients Ravi and Sita", "Open YouTube", "News today",
-"Weather in Delhi", "Remember that my exam is on Friday", "Reset everything" then "confirm".
-
-## Limits
-
-Spectrum can't answer or record phone calls on Windows. There is no always-listening wake word on the desktop yet: use the
-hotkey or the orb. Voice replies are English. Large brains are slower on a CPU, so start with the 2B model.
+## Previewing the UI on Your Phone Browser
+```bash
+npm run dev:web  # Starts Vite on 0.0.0.0:5173 with built-in browser preview mode
+```
+Open `http://<your-pc-ip>:5173` on your phone (or forward port `5173` in GitHub Codespaces) to test the full UI interactively on mobile.

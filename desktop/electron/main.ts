@@ -1,62 +1,119 @@
-import {app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, session, shell, Tray} from 'electron';
-import fs from 'node:fs';
+import {app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, session, shell, Tray} from 'electron';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Brain} from './ai/brain.js';
 import {Ears} from './ai/ears.js';
 import {Voice} from './ai/voice.js';
-import {runCommand, type Ctx} from './core/commands.js';
-import {parseCsv, parseIcs, parseVcf} from './core/import.js';
+import {bookTomorrowSlot, logActivity, runAgentCommand, scanQuietClientsAndDraft} from './core/commands.js';
+import {searchSecondBrain} from './core/memory.js';
+import {readSystemMetrics, runCallPrepOnDesktop, runQuickOsAction} from './core/osControl.js';
+import {
+  buildSeedActivity,
+  buildSeedCallMessages,
+  buildSeedClients,
+  buildSeedEvents,
+  buildSeedMemories,
+  buildSeedSkills,
+  buildSeedTasks,
+} from './core/seed.js';
+import {buildValidatedSkill, runSkillInSandbox} from './core/skills.js';
 import {Store} from './core/store.js';
 import {uid} from './core/time.js';
-import {fetchHeadlines, fetchWeather} from './core/web.js';
-import {BRAINS, DEFAULT_SETTINGS, EARS, type BrainId, type CalEvent, type CallLog, type Contact, type Data, type EarsId, type ModelState, type Reminder, type Settings, type Turn} from '../shared/types.js';
+import {
+  BRAINS,
+  DEFAULT_SETTINGS,
+  EARS,
+  type BrainId,
+  type CalEvent,
+  type CallMessage,
+  type Client,
+  type Data,
+  type EarsId,
+  type MemoryNote,
+  type ModelState,
+  type Settings,
+  type Skill,
+} from '../shared/types.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const HOTKEY = 'Control+Shift+Space';
-app.setAppUserModelId('sse.world.spectrum.desktop');
+
+app.setAppUserModelId('sse.world.spectrum.agentos');
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let win: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let store: Store;
-let brain: Brain, voice: Voice, ears: Ears;
-const state = {pendingReset: false};
+let brain: Brain;
+let voice: Voice;
+let ears: Ears;
 let current: {id: string; abort: AbortController} | null = null;
 
 const send = (channel: string, payload?: unknown) => win?.webContents.send(channel, payload);
-const settings = () => ({...DEFAULT_SETTINGS, ...store.get<Partial<Settings>>('settings', {})});
-const COLLECTIONS = ['settings', 'reminders', 'tasks', 'clients', 'contacts', 'events', 'calls', 'turns'] as const;
-const allData = (): Data => ({
-  settings: settings(), reminders: store.get('reminders', []), tasks: store.get('tasks', []), clients: store.get('clients', []),
-  contacts: store.get('contacts', []), events: store.get('events', []), calls: store.get('calls', []), turns: store.get('turns', []).slice(-200),
-});
+const settings = (): Settings => ({...DEFAULT_SETTINGS, ...store.get<Partial<Settings>>('settings', {})});
+const prepDir = () => path.join(app.getPath('userData'), 'agendas');
+const modelsDir = () => path.join(app.getPath('userData'), 'models');
 
-// ---- the assistant: quick commands first, then the Qwen brain, with Kokoro speaking as the words arrive
-const ctx: Ctx = {
-  get store() { return store; },
-  openExternal: url => shell.openExternal(url),
-  headlines: said => fetchHeadlines(said),
-  weather: city => fetchWeather(city),
-  wipe: () => wipeEverything(),
-  state,
-};
-
-const STOP = new Set('the and for you what who how can are was this that with have has not but your about from they them tell please would could should'.split(' '));
-const bag = (s: string) => new Set((s.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter(w => w.length > 2 && !STOP.has(w)));
-function recall(query: string) {
-  const facts = store.get<string[]>('memory', []).slice(-10);
-  const q = bag(query);
-  const hits = store.get<Turn[]>('turns', []).slice(0, -2)
-    .map((t, i) => ({t, i, score: [...bag(`${t.said} ${t.response}`)].filter(w => q.has(w)).length}))
-    .filter(h => h.score >= 2).sort((a, b) => b.score - a.score || b.i - a.i).slice(0, 3);
-  let out = '';
-  if (facts.length) out += `Facts about the user: ${facts.join('; ')}. `;
-  if (hits.length) out += `Related past chats: ${hits.map(h => `"${h.t.said}" -> "${h.t.response.slice(0, 160)}"`).join(' | ')}.`;
-  return out;
+function ensureSeeded() {
+  if (store.get<boolean>('seeded_v2', false)) return;
+  store.set('events', buildSeedEvents());
+  store.set('clients', buildSeedClients());
+  store.set('skills', buildSeedSkills());
+  store.set('tasks', buildSeedTasks());
+  store.set('memories', buildSeedMemories());
+  store.set('activity', buildSeedActivity());
+  store.set('callMessages', buildSeedCallMessages());
+  store.set('seeded_v2', true);
 }
 
-async function ask(text: string, speak: boolean) {
+const allData = (): Data => ({
+  settings: settings(),
+  events: store.get('events', []),
+  clients: store.get('clients', []),
+  skills: store.get('skills', []),
+  tasks: store.get('tasks', []),
+  memories: store.get('memories', []),
+  activity: store.get('activity', []),
+  callMessages: store.get('callMessages', []),
+  leadsThisMonth: 1045,
+  reviewsCount: 142,
+});
+
+function modelStates(): ModelState[] {
+  return [
+    ...(Object.keys(BRAINS) as BrainId[]).map(id => ({
+      kind: 'brain' as const,
+      id,
+      label: BRAINS[id].label,
+      shortLabel: BRAINS[id].shortLabel,
+      size: BRAINS[id].size,
+      installed: brain.installed(id),
+    })),
+    {kind: 'voice', id: 'kokoro', label: 'Kokoro-82M · ONNX Voice', shortLabel: 'Kokoro', size: '90 MB', installed: voice.installed},
+    ...(Object.keys(EARS) as EarsId[]).map(id => ({
+      kind: 'ears' as const,
+      id,
+      label: EARS[id].label,
+      shortLabel: EARS[id].shortLabel,
+      size: EARS[id].size,
+      installed: ears.installed(id),
+    })),
+  ];
+}
+
+async function downloadModel(kind: string, id: string) {
+  const progress = (pct: number) => send('models:progress', {kind, id, pct});
+  try {
+    if (kind === 'brain') await brain.download(id as BrainId, progress);
+    else if (kind === 'voice') await voice.download(progress);
+    else await ears.download(id as EarsId, progress);
+    send('models:done', {kind, id});
+  } catch (e: any) {
+    send('models:done', {kind, id, error: e?.message ?? String(e)});
+  }
+}
+
+async function ask(text: string, speak: boolean, heardByWhisper = false) {
   current?.abort.abort();
   voice.stop();
   const id = uid();
@@ -65,30 +122,54 @@ async function ask(text: string, speak: boolean) {
   const s = settings();
   const wantVoice = speak && s.speak && voice.installed;
   let lastSpeak: Promise<void> = Promise.resolve();
+
   const say = (t: string) => {
     if (wantVoice && t.trim() && !abort.signal.aborted) {
       lastSpeak = voice.speak(t.trim(), s.voice, s.speed, (samples, rate) => send('tts:chunk', {id, samples, rate}));
     }
   };
 
+  // Append caller/user utterance to live transcript immediately
+  const existingMsgs = store.get<CallMessage[]>('callMessages', []);
+  store.set('callMessages', [
+    ...existingMsgs,
+    {id: uid(), speaker: 'caller', text, heardByWhisper, at: Date.now()},
+  ].slice(-80));
+  send('data:changed');
+
   (async () => {
     let response = '';
-    let quiet = false;
     try {
-      const cmd = await runCommand(text, ctx);
+      const cmd = await runAgentCommand(text, {
+        store,
+        prepDir: prepDir(),
+        synthesizeSkillCode: inst => brain.generateSkillCode(s.brain, inst),
+      });
+
       if (cmd) {
         response = cmd.text;
-        quiet = !!cmd.quiet;
         send('ask:text', {id, text: response});
-        if (!quiet) say(response);
-        send('data:changed');
-      } else {
-        if (!brain.installed(s.brain)) throw new Error('The brain model is not downloaded yet. Open Settings → Models.');
+        if (cmd.switchTab) send('ui:tab', cmd.switchTab);
+        if (cmd.focusMinutes) send('ui:focus', {minutes: cmd.focusMinutes, label: cmd.prepResult?.clientName ?? 'Focus Session'});
+        if (cmd.prepResult) send('ui:prep', cmd.prepResult);
+        say(response);
+      } else if (brain.installed(s.brain)) {
+        const hits = searchSecondBrain(text, store.get<MemoryNote[]>('memories', []), store.get<Client[]>('clients', []));
+        const memText = hits.length
+          ? `Relevant Second Brain notes:\n${hits.map(h => `- ${h.title}: ${h.snippet}`).join('\n')}`
+          : '';
         let done = 0;
         let first = true;
         const words = (x: string) => x.trim().split(/\s+/).length;
         response = await brain.ask({
-          text, id: s.brain, name: s.name, persona: s.persona, length: s.length, memory: recall(text), signal: abort.signal,
+          text,
+          id: s.brain,
+          name: s.name,
+          officeName: s.officeName,
+          persona: s.persona,
+          length: s.length,
+          memory: memText,
+          signal: abort.signal,
           onText: reply => {
             send('ask:text', {id, text: reply});
             const rest = reply.slice(done);
@@ -105,13 +186,20 @@ async function ask(text: string, speak: boolean) {
           },
         });
         if (!abort.signal.aborted) say(response.slice(done));
+      } else {
+        response =
+          'Local Qwen model is not downloaded yet—open Models in the top bar to download it (no Ollama needed). You can still test booking slots, Client City, Self-Writing Skills, Command Center, and PC Control right now!';
+        send('ask:text', {id, text: response});
       }
-      const interrupted = abort.signal.aborted;
-      const turn: Turn = {id, said: text, response: interrupted ? `${response.trim()} …` : response, at: Date.now(), quiet, interrupted};
-      store.set('turns', [...store.get<Turn[]>('turns', []), turn].slice(-500));
-      send('ask:done', {id, turn});
+
+      const msgs = store.get<CallMessage[]>('callMessages', []);
+      store.set('callMessages', [
+        ...msgs,
+        {id: uid(), speaker: 'agent', text: response, at: Date.now()},
+      ].slice(-80));
+      send('ask:done', {id, text: response});
       send('data:changed');
-      if (!interrupted) {
+      if (!abort.signal.aborted) {
         await lastSpeak;
         send('tts:end', {id});
       }
@@ -121,72 +209,38 @@ async function ask(text: string, speak: boolean) {
       if (current?.id === id) current = null;
     }
   })();
+
   return id;
 }
 
-function wipeEverything() {
-  ['reminders', 'tasks', 'clients', 'contacts', 'events', 'calls', 'turns', 'memory'].forEach(k => store.remove(k));
-  const personas = ['friendly', 'professional', 'witty'] as const;
-  store.set('settings', {...settings(), name: 'User', persona: personas[Math.floor(Math.random() * 3)], setupDone: true});
-  brain.reset();
-  send('data:changed');
-}
-
-// ---- reminders: a toast and a spoken note when one is due
-function tickReminders() {
-  const list = store.get<Reminder[]>('reminders', []);
-  const now = Date.now();
-  const due = list.filter(r => r.at <= now);
-  if (!due.length) return;
-  const left = list.filter(r => r.at > now).concat(due.filter(r => r.daily).map(r => {
-    let at = r.at;
-    while (at <= now) at += 86400000;
-    return {...r, at};
-  }));
-  store.set('reminders', left);
-  for (const r of due) {
-    new Notification({title: 'Spectrum reminder', body: r.title}).show();
-    send('reminder:fired', r);
-  }
-  send('data:changed');
-}
-
-// ---- models
-const modelsDir = () => path.join(app.getPath('userData'), 'models');
-function modelStates(): ModelState[] {
-  return [
-    ...(Object.keys(BRAINS) as BrainId[]).map(id => ({kind: 'brain' as const, id, label: BRAINS[id].label, size: BRAINS[id].size, installed: brain.installed(id)})),
-    {kind: 'voice', id: 'kokoro', label: 'Kokoro voice · 82M', size: '90 MB', installed: voice.installed},
-    ...(Object.keys(EARS) as EarsId[]).map(id => ({kind: 'ears' as const, id, label: EARS[id].label, size: EARS[id].size, installed: ears.installed(id)})),
-  ];
-}
-async function downloadModel(kind: string, id: string) {
-  const progress = (pct: number) => send('models:progress', {kind, id, pct});
-  try {
-    if (kind === 'brain') await brain.download(id as BrainId, progress);
-    else if (kind === 'voice') await voice.download(progress);
-    else await ears.download(id as EarsId, progress);
-    send('models:done', {kind, id});
-  } catch (e: any) {
-    send('models:done', {kind, id, error: e?.message ?? String(e)});
-  }
-}
-
-// ---- window
 function createWindow() {
   win = new BrowserWindow({
-    width: 1380, height: 860, minWidth: 1100, minHeight: 680, show: false, backgroundColor: '#070a14',
-    titleBarStyle: 'hidden', titleBarOverlay: {color: '#0b0f1f', symbolColor: '#9aa4c0', height: 44},
-    webPreferences: {preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, autoplayPolicy: 'no-user-gesture-required'},
+    width: 1440,
+    height: 900,
+    minWidth: 1120,
+    minHeight: 700,
+    show: false,
+    backgroundColor: '#050911',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: {color: '#070d18', symbolColor: '#8ba2bf', height: 42},
+    webPreferences: {
+      preload: path.join(here, 'preload.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+      autoplayPolicy: 'no-user-gesture-required',
+    },
   });
+
   win.once('ready-to-show', () => win?.show());
   win.webContents.setWindowOpenHandler(({url}) => {
     shell.openExternal(url);
     return {action: 'deny'};
   });
+
   const dev = process.env.VITE_DEV_SERVER_URL;
   if (dev) win.loadURL(dev);
   else win.loadFile(path.join(here, '../dist/index.html'));
+
   win.on('close', e => {
     if (!(app as any).quitting) {
       e.preventDefault();
@@ -194,6 +248,7 @@ function createWindow() {
     }
   });
 }
+
 const showWindow = () => {
   if (!win) return createWindow();
   win.show();
@@ -201,8 +256,9 @@ const showWindow = () => {
 };
 
 app.whenReady().then(() => {
-  const data = app.getPath('userData');
-  store = new Store(path.join(data, 'data'));
+  const dataDir = path.join(app.getPath('userData'), 'agent-os-data');
+  store = new Store(dataDir);
+  ensureSeeded();
   brain = new Brain(modelsDir());
   voice = new Voice(modelsDir());
   ears = new Ears(modelsDir());
@@ -212,60 +268,95 @@ app.whenReady().then(() => {
 
   const icon = nativeImage.createFromPath(path.join(app.getAppPath(), 'build/icon.png')).resize({width: 18, height: 18});
   tray = new Tray(icon);
-  tray.setToolTip('Spectrum');
-  tray.setContextMenu(Menu.buildFromTemplate([
-    {label: 'Open Spectrum', click: showWindow},
-    {label: `Talk (${HOTKEY.replace('Control', 'Ctrl')})`, click: () => { showWindow(); send('hotkey:talk'); }},
-    {type: 'separator'},
-    {label: 'Quit', click: () => { (app as any).quitting = true; app.quit(); }},
-  ]));
+  tray.setToolTip('Spectrum Agent OS');
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      {label: 'Open Spectrum Agent OS', click: showWindow},
+      {label: `Talk (${HOTKEY.replace('Control', 'Ctrl')})`, click: () => {showWindow(); send('hotkey:talk');}},
+      {type: 'separator'},
+      {label: 'Quit', click: () => {(app as any).quitting = true; app.quit();}},
+    ]),
+  );
   tray.on('click', showWindow);
-  globalShortcut.register(HOTKEY, () => { showWindow(); send('hotkey:talk'); });
-  setInterval(tickReminders, 10000);
+  globalShortcut.register(HOTKEY, () => {
+    showWindow();
+    send('hotkey:talk');
+  });
 
+  // Live CPU & RAM telemetry push every 2 seconds
+  setInterval(() => {
+    if (win && !win.isDestroyed()) send('sys:metrics', readSystemMetrics());
+  }, 2000);
+
+  const COLLECTIONS = new Set(['settings', 'events', 'clients', 'skills', 'tasks', 'memories', 'activity', 'callMessages']);
   ipcMain.handle('data:all', () => allData());
   ipcMain.handle('data:set', (_e, key: string, value: unknown) => {
-    if (!(COLLECTIONS as readonly string[]).includes(key)) return false;
+    if (!COLLECTIONS.has(key)) return false;
     store.set(key, value);
+    send('data:changed');
     return true;
   });
-  ipcMain.handle('ask', (_e, text: string, speak: boolean) => ask(text, speak));
-  ipcMain.handle('ask:stop', () => { current?.abort.abort(); voice.stop(); });
+  ipcMain.handle('ask', (_e, text: string, speak: boolean, heardByWhisper = false) => ask(text, speak, heardByWhisper));
+  ipcMain.handle('ask:stop', () => {
+    current?.abort.abort();
+    voice.stop();
+  });
   ipcMain.handle('stt:transcribe', (_e, samples: Float32Array) => ears.transcribe(samples, settings().ears));
   ipcMain.handle('models:status', () => modelStates());
-  ipcMain.handle('models:download', (_e, kind: string, id: string) => { downloadModel(kind, id); return true; });
-  ipcMain.handle('calls:dial', async (_e, number: string, name: string) => {
-    await shell.openExternal(`tel:${number}`);
-    store.set('calls', [{id: uid(), name, number, at: Date.now()} as CallLog, ...store.get<CallLog[]>('calls', [])].slice(0, 100));
+  ipcMain.handle('models:download', (_e, kind: string, id: string) => {
+    downloadModel(kind, id);
+    return true;
+  });
+  ipcMain.handle('sys:metrics', () => readSystemMetrics());
+  ipcMain.handle('city:scan', () => {
+    const res = scanQuietClientsAndDraft(store);
     send('data:changed');
+    return res;
   });
-  ipcMain.handle('import:contacts', async () => {
-    const pick = await dialog.showOpenDialog(win!, {title: 'Import contacts', filters: [{name: 'Contacts', extensions: ['vcf', 'csv']}], properties: ['openFile']});
-    if (pick.canceled) return 0;
-    const text = fs.readFileSync(pick.filePaths[0], 'utf8');
-    const found = pick.filePaths[0].toLowerCase().endsWith('.csv') ? parseCsv(text) : parseVcf(text);
-    const have = store.get<Contact[]>('contacts', []);
-    const fresh = found.filter(c => !have.some(h => h.number === c.number)).map(c => ({...c, id: uid()}));
-    store.set('contacts', [...have, ...fresh].sort((a, b) => a.name.localeCompare(b.name)));
+  ipcMain.handle('call:book', (_e, hour: number, callerName: string, callerCompany: string) => {
+    const res = bookTomorrowSlot(store, hour, callerName, callerCompany);
     send('data:changed');
-    return fresh.length;
+    return res;
   });
-  ipcMain.handle('import:calendar', async () => {
-    const pick = await dialog.showOpenDialog(win!, {title: 'Import calendar', filters: [{name: 'Calendar', extensions: ['ics']}], properties: ['openFile']});
-    if (pick.canceled) return 0;
-    const found = parseIcs(fs.readFileSync(pick.filePaths[0], 'utf8'));
-    store.set('events', [...store.get<CalEvent[]>('events', []), ...found]);
+  ipcMain.handle('skills:create', async (_e, instruction: string) => {
+    const s = settings();
+    const llmCode = await brain.generateSkillCode(s.brain, instruction).catch(() => null);
+    const skill = buildValidatedSkill(instruction, llmCode);
+    const list = store.get<Skill[]>('skills', []);
+    store.set('skills', [skill, ...list]);
+    logActivity(store, 'skill', `Wrote & sandbox-tested skill: ${skill.name}`);
     send('data:changed');
-    return found.length;
+    return skill;
   });
-  ipcMain.handle('briefing', async () => ({weather: await fetchWeather(settings().city), news: (await fetchHeadlines('', 3)).items}));
-  ipcMain.handle('wipe', () => wipeEverything());
-  ipcMain.handle('theme', (_e, dark: boolean) => {
-    win?.setTitleBarOverlay?.({color: dark ? '#0b0f1f' : '#eef1ff', symbolColor: dark ? '#9aa4c0' : '#566080'});
+  ipcMain.handle('skills:run', (_e, code: string, input: string) => runSkillInSandbox(code, input));
+  ipcMain.handle('control:prep', (_e, clientId: string) => {
+    const clients = store.get<Client[]>('clients', []);
+    const client = clients.find(c => c.id === clientId) ?? clients[0];
+    const res = runCallPrepOnDesktop(prepDir(), client, store.get<CalEvent[]>('events', []), store.get<MemoryNote[]>('memories', []), true);
+    logActivity(store, 'control', `Prepared Windows workspace for ${client.company}`);
+    send('data:changed');
+    return res;
   });
+  ipcMain.handle('control:action', (_e, action: 'notepad' | 'calculator' | 'minimize-others' | 'open-folder') => {
+    const msg = runQuickOsAction(action, dataDir);
+    logActivity(store, 'control', msg);
+    send('data:changed');
+    return msg;
+  });
+  ipcMain.handle('memory:search', (_e, query: string) =>
+    searchSecondBrain(query, store.get<MemoryNote[]>('memories', []), store.get<Client[]>('clients', [])),
+  );
+  ipcMain.handle('reset:demo', () => {
+    store.remove('seeded_v2');
+    ensureSeeded();
+    send('data:changed');
+    return true;
+  });
+
   app.on('activate', showWindow);
 });
+
 app.on('second-instance', showWindow);
-app.on('before-quit', () => { (app as any).quitting = true; });
+app.on('before-quit', () => {(app as any).quitting = true;});
 app.on('will-quit', () => globalShortcut.unregisterAll());
-app.on('window-all-closed', () => { /* stay in the tray */ });
+app.on('window-all-closed', () => {/* stay in tray */});

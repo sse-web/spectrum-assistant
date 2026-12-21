@@ -1,7 +1,13 @@
 {
   "compilerOptions": {
-    "target": "ES2022", "module": "ES2022", "moduleResolution": "Bundler", "strict": true, "skipLibCheck": true,
-    "outDir": "tests/out", "types": ["node"], "rootDir": "."
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "outDir": "tests/out",
+    "types": ["node"],
+    "rootDir": "."
   },
   "include": ["tests", "shared", "electron/core"]
 }
